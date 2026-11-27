@@ -66,10 +66,21 @@ test('migrate({v: 1, maxes: {}}) returns object with all keys of defaultState()'
   assert.deepEqual(resultKeys.sort(), defaultKeys.sort());
 });
 
+test('migrate({v: 1, maxes: {}}) keeps the user\'s empty maxes instead of reseeding bench/squat', () => {
+  const result = migrate({ v: 1, maxes: {} });
+  assert.deepEqual(result.maxes, {});
+});
+
 test('migrate fills missing slots from default week', () => {
   const result = migrate({ v: 1, week: { key: null } });
   assert.equal(result.week.slots.length, 7);
   assert.equal(result.week.key, null);
+});
+
+test('migrate({v: 1, week: { key: "x" }}) fills slots with 7 default entries while keeping key', () => {
+  const result = migrate({ v: 1, week: { key: 'x' } });
+  assert.equal(result.week.slots.length, 7);
+  assert.equal(result.week.key, 'x');
 });
 
 test('load(storage, now) returns defaultState when key is not found', () => {

@@ -149,3 +149,81 @@ test('set notifies even if fn returns same object reference', () => {
   store.set(() => current);
   assert.equal(callCount, 1);
 });
+
+test('reentrant set from subscriber A is queued and delivered as a separate round, in order [A:s1, B:s1, A:s2, B:s2]', () => {
+  const storage = {
+    getItem: () => null,
+    setItem: () => {},
+  };
+  const store = createStore(defaultState(), { storage });
+  const deliveries = [];
+
+  const unsubscribeA = store.subscribe((state) => {
+    deliveries.push(['A', state.cardioMachine]);
+    if (state.cardioMachine === 'bike') {
+      store.set((current) => ({ ...current, cardioMachine: 'rower' }));
+    }
+  });
+  store.subscribe((state) => {
+    deliveries.push(['B', state.cardioMachine]);
+  });
+
+  store.set((current) => ({ ...current, cardioMachine: 'bike' }));
+
+  assert.deepEqual(deliveries, [
+    ['A', 'bike'],
+    ['B', 'bike'],
+    ['A', 'rower'],
+    ['B', 'rower'],
+  ]);
+  unsubscribeA();
+});
+
+test('get() inside a later subscriber still reflects the current round state, not a state queued by an earlier subscriber', () => {
+  const storage = {
+    getItem: () => null,
+    setItem: () => {},
+  };
+  const store = createStore(defaultState(), { storage });
+  let bFirstNotificationSaw = null;
+  let bCallCount = 0;
+
+  store.subscribe((state) => {
+    if (state.cardioMachine === 'bike') {
+      store.set((current) => ({ ...current, cardioMachine: 'rower' }));
+    }
+  });
+  store.subscribe(() => {
+    bCallCount++;
+    if (bCallCount === 1) {
+      bFirstNotificationSaw = store.get().cardioMachine;
+    }
+  });
+
+  store.set((current) => ({ ...current, cardioMachine: 'bike' }));
+
+  assert.equal(bFirstNotificationSaw, 'bike');
+});
+
+test('unsubscribing a later subscriber mid-round does not skip it for the current round (snapshot iteration)', () => {
+  const storage = {
+    getItem: () => null,
+    setItem: () => {},
+  };
+  const store = createStore(defaultState(), { storage });
+  let bCallCount = 0;
+  let unsubscribeB;
+
+  store.subscribe(() => {
+    unsubscribeB();
+  });
+  unsubscribeB = store.subscribe(() => {
+    bCallCount++;
+  });
+
+  store.set((current) => ({ ...current, cardioMachine: 'bike' }));
+  assert.equal(bCallCount, 1);
+
+  store.set((current) => ({ ...current, cardioMachine: 'treadmill' }));
+  assert.equal(bCallCount, 1);
+});
