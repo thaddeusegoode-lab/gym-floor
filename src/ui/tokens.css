@@ -1,0 +1,77 @@
+/* Design tokens: colors, type scale, fonts. Dark only -- Gym Floor has no
+   light theme. */
+
+:root {
+  --ground: #0E1217;
+  --surface: #161C24;
+  --text: #F2EFE9;
+  --muted: #8B95A3;
+  --accent: #E8333C;
+  --done: #3DBE7A;
+  --rest: #F2B33D;
+
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-17: 17px;
+  --fs-22: 22px;
+  --fs-34: 34px;
+  --fs-56: 56px;
+
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body: Barlow, "Helvetica Neue", Arial, sans-serif;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url(../../assets/fonts/barlow-condensed-600.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url(../../assets/fonts/barlow-condensed-700.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url(../../assets/fonts/barlow-400.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: "Barlow";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url(../../assets/fonts/barlow-500.woff2) format('woff2');
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  background: var(--ground);
+  color: var(--text);
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--fs-17);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}
