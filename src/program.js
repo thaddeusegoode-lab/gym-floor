@@ -113,7 +113,7 @@ export const LIFTS = {
     group: 'Triceps',
     equipment: 'dumbbell',
     step: 5,
-    perHand: false, // one dumbbell, held in both hands overhead
+    perHand: false, // dumbbell lifts are per hand unless one dumbbell is held two-handed
     figure: '0430',
     // Long lever arm overhead; single light dumbbell held two-handed.
     estimate: { base: 'barbell-bench-press', ratio: 0.18 },
@@ -201,7 +201,11 @@ export const LIFTS = {
     equipment: 'dumbbell',
     step: 5,
     perHand: true,
-    figure: '0313',
+    // Upstream figure 0313 (standing hammer curl) is a byte-identical
+    // animation to 0294 (standard dumbbell curl), used elsewhere in this
+    // same arms-calves pairing; 1678 (seated two-arm hammer curl) is a
+    // distinct animation for the same movement.
+    figure: '1678',
     // Neutral-grip curl, comparable load to the standard dumbbell curl.
     estimate: { base: 'barbell-bench-press', ratio: 0.15 },
   },

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 import { PCT } from '../src/percent.js';
 import {
@@ -120,6 +121,46 @@ test('DEFAULT_WEEK has 7 entries with 4 recommended', () => {
     assert.ok(PAIRING_IDS.includes(week.pairingId), `${week.pairingId} is not a known pairing`);
     assert.ok(['rec', 'extra'].includes(week.tier));
   }
+});
+
+test('no two distinct figure ids referenced by LIFTS or CORE point to byte-identical files', () => {
+  const figureIds = new Set();
+  for (const lift of Object.values(LIFTS)) figureIds.add(lift.figure);
+  for (const core of Object.values(CORE)) figureIds.add(core.figure);
+
+  const hashToIds = new Map();
+  for (const id of figureIds) {
+    const filePath = path.join(root, 'assets', 'fig', `${id}.webp`);
+    const hash = createHash('md5').update(readFileSync(filePath)).digest('hex');
+    if (!hashToIds.has(hash)) hashToIds.set(hash, []);
+    hashToIds.get(hash).push(id);
+  }
+
+  const duplicates = [...hashToIds.values()].filter((ids) => ids.length > 1);
+  assert.deepEqual(
+    duplicates,
+    [],
+    `distinct figure ids share identical animation files: ${JSON.stringify(duplicates)}`
+  );
+});
+
+test('every dumbbell lift declares perHand as a boolean, and only dumbbell-overhead-triceps-extension is false', () => {
+  const dumbbellLifts = Object.entries(LIFTS).filter(
+    ([, lift]) => lift.equipment === 'dumbbell'
+  );
+  assert.ok(dumbbellLifts.length > 0, 'expected at least one dumbbell lift');
+
+  const falseSlugs = [];
+  for (const [slug, lift] of dumbbellLifts) {
+    assert.equal(typeof lift.perHand, 'boolean', `${slug}.perHand should be a boolean`);
+    if (lift.perHand === false) falseSlugs.push(slug);
+  }
+
+  assert.deepEqual(
+    falseSlugs,
+    ['dumbbell-overhead-triceps-extension'],
+    'dumbbell lifts are per hand unless one dumbbell is held two-handed'
+  );
 });
 
 test('every figure id used by LIFTS and CORE has a downloaded file and an exercises.json entry', () => {

@@ -11,6 +11,17 @@
       "Breathe out as you lift and in as you lower."
     ]
   },
+  "1678": {
+    "name": "Dumbbell Seated Hammer Curl",
+    "description": "A two-arm hammer curl done seated. The neutral grip works the biceps, brachialis and forearms, and sitting keeps the movement strict.",
+    "instructions": [
+      "Sit on the end of a bench with a dumbbell in each hand at your sides, palms facing in.",
+      "Sit tall with your elbows tucked.",
+      "Breathe out and curl both dumbbells up, thumbs pointing up.",
+      "Squeeze at the top.",
+      "Breathe in and lower them slowly."
+    ]
+  },
   "2330": {
     "name": "Cable Lat Pulldown Full Range Of Motion",
     "description": "A lat pulldown done through the longest possible range, from a full overhead stretch to the bar at the upper chest. It builds the lats and teaches control at both ends.",
@@ -188,17 +199,6 @@
       "Hold the bar underhand at shoulder width with your arms straight.",
       "Breathe out and curl the bar toward your chest, keeping your elbows at your sides.",
       "Squeeze the biceps at the top.",
-      "Breathe in and lower slowly to straight arms."
-    ]
-  },
-  "0313": {
-    "name": "Dumbbell Hammer Curl",
-    "description": "A dumbbell curl with a neutral, thumbs-up grip, lifting both arms together. It strengthens the brachialis and forearms as well as the biceps.",
-    "instructions": [
-      "Stand with a dumbbell in each hand, palms facing your thighs.",
-      "Keep your elbows tucked and your wrists straight.",
-      "Breathe out and curl both dumbbells up, keeping the palms facing each other.",
-      "Squeeze at the top near shoulder height.",
       "Breathe in and lower slowly to straight arms."
     ]
   },
