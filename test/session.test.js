@@ -1,0 +1,540 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PAIRINGS, LIFTS, CORE_POOL } from '../src/program.js';
+import { workingWeight } from '../src/percent.js';
+import { weekKey } from '../src/week.js';
+import { defaultState } from '../src/schema.js';
+import {
+  buildCards,
+  startSession,
+  activeRow,
+  checkRow,
+  uncheckRow,
+  nudgeRow,
+  skipCard,
+  cardDone,
+  advance,
+  finishSession,
+  touch,
+  reconcileLive,
+  lastSets,
+  startCardio,
+  pauseCardio,
+  finishCardio,
+} from '../src/session.js';
+
+const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
+
+// ---------------------------------------------------------------------------
+// buildCards
+// ---------------------------------------------------------------------------
+
+test('buildCards: chest-triceps yields 3 lift, 1 superset (6 rows, labeled), 1 cardio, 3 core cards', () => {
+  const state = defaultState();
+  const cards = buildCards(state, 'chest-triceps');
+
+  assert.equal(cards.length, 8);
+  assert.deepEqual(
+    cards.map((c) => c.type),
+    ['lift', 'lift', 'lift', 'superset', 'cardio', 'core', 'core', 'core']
+  );
+
+  const superset = cards[3];
+  assert.equal(superset.rows.length, 6);
+  assert.deepEqual(
+    superset.rows.map((r) => r.label),
+    ['1A', '1B', '2A', '2B', '3A', '3B']
+  );
+});
+
+test('buildCards: lift card rows are labeled 1..n', () => {
+  const state = defaultState();
+  const cards = buildCards(state, 'chest-triceps');
+  const benchCard = cards[0];
+  assert.equal(benchCard.exerciseIds[0], 'barbell-bench-press');
+  assert.deepEqual(
+    benchCard.rows.map((r) => r.label),
+    ['1', '2', '3', '4']
+  );
+});
+
+test('buildCards: bench rows read 155 x 8 with seeded maxes (chest-back pairing)', () => {
+  const state = defaultState();
+  const cards = buildCards(state, 'chest-back');
+  const benchCard = cards[0];
+  assert.equal(benchCard.exerciseIds[0], 'barbell-bench-press');
+  for (const row of benchCard.rows) {
+    assert.equal(row.prescribedWeight, 155);
+    assert.equal(row.prescribedReps, 8);
+    assert.equal(row.weight, 155);
+    assert.equal(row.reps, 8);
+  }
+});
+
+test('buildCards: lift row weight matches workingWeight for seeded maxes', () => {
+  const state = defaultState();
+  const cards = buildCards(state, 'chest-triceps');
+  const benchSpec = PAIRINGS.find((p) => p.id === 'chest-triceps').lifts[0];
+  const expected = workingWeight({
+    max: 205,
+    reps: benchSpec.reps,
+    step: LIFTS['barbell-bench-press'].step,
+  });
+  assert.equal(cards[0].rows[0].prescribedWeight, expected);
+});
+
+test('buildCards: core rows carry seconds with unit flag, reps rows with unit reps', () => {
+  const state = defaultState();
+  const cards = buildCards(state, 'chest-triceps');
+  const coreCards = cards.slice(5);
+  // sessions.length === 0 -> indices 0,1,2 of CORE_POOL -> plank, side-plank, mountain-climbers (seconds)
+  for (let k = 0; k < 3; k++) {
+    const entry = CORE_POOL[k];
+    const card = coreCards[k];
+    assert.equal(card.exerciseIds[0], entry.exerciseId);
+    assert.equal(card.rows.length, entry.sets);
+    const expectedUnit = 'seconds' in entry ? 'seconds' : 'reps';
+    const expectedValue = expectedUnit === 'seconds' ? entry.seconds : entry.reps;
+    for (const row of card.rows) {
+      assert.equal(row.unit, expectedUnit);
+      assert.equal(row.prescribedReps, expectedValue);
+      assert.equal(row.prescribedWeight, null);
+      assert.equal(row.weight, null);
+    }
+  }
+});
+
+test('buildCards: core rotation offsets by sessions.length * 3', () => {
+  const state = { ...defaultState(), sessions: [{ sets: [] }, { sets: [] }] };
+  const cards = buildCards(state, 'chest-triceps');
+  const coreCards = cards.slice(5);
+  for (let k = 0; k < 3; k++) {
+    const expectedIdx = (2 * 3 + k) % CORE_POOL.length;
+    assert.equal(coreCards[k].exerciseIds[0], CORE_POOL[expectedIdx].exerciseId);
+  }
+});
+
+test('buildCards: cardio card has machine, cardioStartedAt null, cardioElapsedMs 0', () => {
+  const state = defaultState();
+  const cards = buildCards(state, 'chest-triceps');
+  const cardio = cards[4];
+  assert.equal(cardio.machine, state.cardioMachine);
+  assert.equal(cardio.cardioStartedAt, null);
+  assert.equal(cardio.cardioElapsedMs, 0);
+  assert.equal(cardio.rows.length, 0);
+});
+
+test('buildCards does not mutate state', () => {
+  const state = defaultState();
+  const before = JSON.parse(JSON.stringify(state));
+  buildCards(state, 'chest-triceps');
+  assert.deepEqual(state, before);
+});
+
+// ---------------------------------------------------------------------------
+// startSession
+// ---------------------------------------------------------------------------
+
+test('startSession: sets live.slotIndex and cardIndex 0', () => {
+  const state = defaultState();
+  const result = startSession(state, 2, NOW);
+  assert.equal(result.live.slotIndex, 2);
+  assert.equal(result.live.cardIndex, 0);
+  assert.equal(result.live.pairingId, state.week.slots[2].pairingId);
+  assert.equal(result.live.startedAt, NOW);
+  assert.equal(result.live.lastTouchedAt, NOW);
+  assert.ok(Array.isArray(result.live.cards));
+});
+
+test('startSession: returns state unchanged if live already exists', () => {
+  const state = defaultState();
+  const started = startSession(state, 0, NOW);
+  const again = startSession(started, 3, NOW + 1000);
+  assert.equal(again, started);
+});
+
+test('startSession: does not mutate input state', () => {
+  const state = defaultState();
+  const before = JSON.parse(JSON.stringify(state));
+  startSession(state, 0, NOW);
+  assert.deepEqual(state, before);
+});
+
+// ---------------------------------------------------------------------------
+// activeRow / checkRow / uncheckRow
+// ---------------------------------------------------------------------------
+
+test('activeRow: first unchecked row, or null if all checked', () => {
+  const state = startSession(defaultState(), 3, NOW); // slot 3 -> chest-triceps
+  const card = state.live.cards[0];
+  assert.equal(activeRow(card), 0);
+
+  let s = state;
+  for (let i = 0; i < card.rows.length; i++) {
+    s = checkRow(s, 0, i, NOW);
+  }
+  assert.equal(activeRow(s.live.cards[0]), null);
+});
+
+test('checkRow: on a lift row sets restEndsAt === now + 90000', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const result = checkRow(state, 0, 0, NOW);
+  const row = result.live.cards[0].rows[0];
+  assert.equal(row.checked, true);
+  assert.equal(row.checkedAt, NOW);
+  assert.equal(row.restEndsAt, NOW + 90000);
+});
+
+test('checkRow: touches live.lastTouchedAt', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const result = checkRow(state, 0, 0, NOW + 5000);
+  assert.equal(result.live.lastTouchedAt, NOW + 5000);
+});
+
+test('checkRow: on superset row 1A sets no restEndsAt, activeRow becomes 1', () => {
+  const state = startSession(defaultState(), 3, NOW); // slot 3 -> chest-triceps
+  const result = checkRow(state, 3, 0, NOW); // superset card, row 0 = "1A"
+  const card = result.live.cards[3];
+  assert.equal(card.rows[0].label, '1A');
+  assert.equal(card.rows[0].checked, true);
+  assert.equal(card.rows[0].restEndsAt, null);
+  assert.equal(activeRow(card), 1);
+});
+
+test('checkRow: on superset row 1B sets restEndsAt', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const afterA = checkRow(state, 3, 0, NOW);
+  const result = checkRow(afterA, 3, 1, NOW + 1000);
+  const row = result.live.cards[3].rows[1];
+  assert.equal(row.label, '1B');
+  assert.equal(row.restEndsAt, NOW + 1000 + 90000);
+});
+
+test('uncheckRow: clears checked, checkedAt, restEndsAt', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const checked = checkRow(state, 0, 0, NOW);
+  const result = uncheckRow(checked, 0, 0);
+  const row = result.live.cards[0].rows[0];
+  assert.equal(row.checked, false);
+  assert.equal(row.checkedAt, null);
+  assert.equal(row.restEndsAt, null);
+});
+
+test('checkRow / uncheckRow do not mutate input state', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const before = JSON.parse(JSON.stringify(state));
+  checkRow(state, 0, 0, NOW);
+  assert.deepEqual(state, before);
+});
+
+// ---------------------------------------------------------------------------
+// nudgeRow
+// ---------------------------------------------------------------------------
+
+test('nudgeRow: reps on a checked row changes reps and leaves prescribedReps', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const checked = checkRow(state, 0, 0, NOW);
+  const result = nudgeRow(checked, 0, 0, 'reps', 1);
+  const row = result.live.cards[0].rows[0];
+  assert.equal(row.reps, checked.live.cards[0].rows[0].reps + 1);
+  assert.equal(row.prescribedReps, checked.live.cards[0].rows[0].prescribedReps);
+});
+
+test('nudgeRow: weight moves by the lift step and floors at one step', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const row0 = state.live.cards[0].rows[0];
+  const step = LIFTS[row0.exerciseId].step;
+  const up = nudgeRow(state, 0, 0, 'weight', 1);
+  assert.equal(up.live.cards[0].rows[0].weight, row0.weight + step);
+
+  // Drive weight down far below one step; it should floor at `step`.
+  let s = state;
+  for (let i = 0; i < 100; i++) {
+    s = nudgeRow(s, 0, 0, 'weight', -1);
+  }
+  assert.equal(s.live.cards[0].rows[0].weight, step);
+});
+
+test('nudgeRow: reps floors at 1', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  let s = state;
+  for (let i = 0; i < 100; i++) {
+    s = nudgeRow(s, 0, 0, 'reps', -1);
+  }
+  assert.equal(s.live.cards[0].rows[0].reps, 1);
+});
+
+test('nudgeRow: weight field on a null-weight row (core) is a no-op', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const coreCardIndex = 5;
+  const result = nudgeRow(state, coreCardIndex, 0, 'weight', 1);
+  assert.equal(result, state);
+});
+
+test('nudgeRow: reps allowed on a core row', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const coreCardIndex = 5;
+  const before = state.live.cards[coreCardIndex].rows[0].reps;
+  const result = nudgeRow(state, coreCardIndex, 0, 'reps', 1);
+  assert.equal(result.live.cards[coreCardIndex].rows[0].reps, before + 1);
+});
+
+// ---------------------------------------------------------------------------
+// skipCard / cardDone
+// ---------------------------------------------------------------------------
+
+test('skipCard: then cardDone is true', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const result = skipCard(state, 0, NOW);
+  assert.equal(result.live.cards[0].skipped, true);
+  assert.equal(cardDone(result.live.cards[0]), true);
+  assert.equal(result.live.lastTouchedAt, NOW);
+});
+
+test('cardDone: lift card false until every row checked, true after', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const card = state.live.cards[0];
+  assert.equal(cardDone(card), false);
+
+  let s = state;
+  for (let i = 0; i < card.rows.length; i++) {
+    s = checkRow(s, 0, i, NOW);
+  }
+  assert.equal(cardDone(s.live.cards[0]), true);
+});
+
+test('cardDone: cardio card depends on cardioDone, driven by startCardio/pauseCardio/finishCardio', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const cardioIndex = 4;
+  assert.equal(cardDone(state.live.cards[cardioIndex]), false);
+
+  const started = startCardio(state, NOW);
+  assert.equal(started.live.cards[cardioIndex].cardioStartedAt, NOW);
+
+  const paused = pauseCardio(started, NOW + 5000);
+  assert.equal(paused.live.cards[cardioIndex].cardioStartedAt, null);
+  assert.equal(paused.live.cards[cardioIndex].cardioElapsedMs, 5000);
+
+  const resumed = startCardio(paused, NOW + 10000);
+  const finished = finishCardio(resumed, NOW + 10000 + 60000);
+  assert.equal(finished.live.cards[cardioIndex].cardioDone, true);
+  assert.equal(finished.live.cards[cardioIndex].cardioElapsedMs, 5000 + 60000);
+  assert.equal(cardDone(finished.live.cards[cardioIndex]), true);
+});
+
+// ---------------------------------------------------------------------------
+// advance
+// ---------------------------------------------------------------------------
+
+test('advance: increments cardIndex, capped at cards.length', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const total = state.live.cards.length;
+  let s = state;
+  for (let i = 0; i < total + 3; i++) {
+    s = advance(s);
+  }
+  assert.equal(s.live.cardIndex, total);
+});
+
+// ---------------------------------------------------------------------------
+// touch
+// ---------------------------------------------------------------------------
+
+test('touch: sets live.lastTouchedAt', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const result = touch(state, NOW + 12345);
+  assert.equal(result.live.lastTouchedAt, NOW + 12345);
+});
+
+test('touch: no-op when there is no live session', () => {
+  const state = defaultState();
+  const result = touch(state, NOW);
+  assert.equal(result, state);
+});
+
+// ---------------------------------------------------------------------------
+// finishSession
+// ---------------------------------------------------------------------------
+
+function checkEveryRow(state) {
+  let s = state;
+  s.live.cards.forEach((card, ci) => {
+    card.rows.forEach((_, ri) => {
+      s = checkRow(s, ci, ri, NOW);
+    });
+  });
+  return s;
+}
+
+test('finishSession: after checking everything marks the slot done and session done', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkEveryRow(state);
+  state = finishCardio(state, NOW + 1000);
+  const result = finishSession(state, NOW + 2000);
+
+  assert.equal(result.live, null);
+  assert.equal(result.sessions.length, 1);
+  assert.equal(result.sessions[0].status, 'done');
+  assert.equal(result.week.slots[3].doneSessionId, result.sessions[0].id);
+});
+
+test('finishSession: with one unskipped incomplete card yields partial and no slot done', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkEveryRow(state);
+  // Leave cardio incomplete (never finished).
+  const result = finishSession(state, NOW + 2000);
+
+  assert.equal(result.sessions[0].status, 'partial');
+  assert.equal(result.week.slots[3].doneSessionId, null);
+  assert.equal(result.live, null);
+});
+
+test('finishSession: flattens checked rows into sets with checkedAt as `at`', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkRow(state, 0, 0, NOW + 100);
+  const result = finishSession(state, NOW + 2000);
+  const benchSet = result.sessions[0].sets.find(
+    (s) => s.exerciseId === 'barbell-bench-press' && s.setIndex === 0
+  );
+  assert.ok(benchSet);
+  assert.equal(benchSet.at, NOW + 100);
+  assert.equal(benchSet.sessionId, result.sessions[0].id);
+});
+
+test('finishSession: skipped card contributes one skip entry per exercise', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = skipCard(state, 3, NOW); // superset card, two exerciseIds
+  const result = finishSession(state, NOW + 2000);
+  const skips = result.sessions[0].sets.filter((s) => s.skipped);
+  const supersetExerciseIds = PAIRINGS.find((p) => p.id === 'chest-triceps').lifts
+    .slice(3, 5)
+    .map((l) => l.exerciseId);
+  assert.deepEqual(
+    skips.map((s) => s.exerciseId).sort(),
+    [...supersetExerciseIds].sort()
+  );
+});
+
+test('finishSession: records cardio machine and minutes', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = startCardio(state, NOW);
+  state = finishCardio(state, NOW + 20 * 60000);
+  const result = finishSession(state, NOW + 20 * 60000 + 1000);
+  assert.equal(result.sessions[0].cardio.machine, 'treadmill');
+  assert.equal(result.sessions[0].cardio.minutes, 20);
+  assert.equal(result.cardioMachine, 'treadmill');
+});
+
+test('finishSession: does not mutate input state', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkRow(state, 0, 0, NOW);
+  const before = JSON.parse(JSON.stringify(state));
+  finishSession(state, NOW + 2000);
+  assert.deepEqual(state, before);
+});
+
+// ---------------------------------------------------------------------------
+// reconcileLive
+// ---------------------------------------------------------------------------
+
+test('reconcileLive: lastTouchedAt 7h ago produces a partial session and live === null', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const staleNow = NOW + 7 * 3600 * 1000;
+  const result = reconcileLive(state, staleNow);
+
+  assert.equal(result.live, null);
+  assert.equal(result.sessions.length, 1);
+  assert.equal(result.sessions[0].status, 'partial');
+  assert.equal(result.sessions[0].endedAt, NOW); // closed at lastTouchedAt, not `now`
+});
+
+test('reconcileLive: within 6h window returns state unchanged', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const result = reconcileLive(state, NOW + 1 * 3600 * 1000);
+  assert.equal(result, state);
+});
+
+test('reconcileLive: no-op when there is no live session', () => {
+  const state = defaultState();
+  const result = reconcileLive(state, NOW);
+  assert.equal(result, state);
+});
+
+// ---------------------------------------------------------------------------
+// lastSets
+// ---------------------------------------------------------------------------
+
+test('lastSets: after reconcileLive returns the logged bench sets', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const checked = checkRow(state, 0, 0, NOW + 500);
+  const staleNow = NOW + 7 * 3600 * 1000;
+  const result = reconcileLive(checked, staleNow);
+
+  const sets = lastSets(result, 'barbell-bench-press');
+  assert.equal(sets.length, 1);
+  assert.deepEqual(sets[0], {
+    weight: checked.live.cards[0].rows[0].weight,
+    reps: checked.live.cards[0].rows[0].reps,
+  });
+});
+
+test('lastSets: [] when the lift has never been logged', () => {
+  const state = defaultState();
+  assert.deepEqual(lastSets(state, 'barbell-bench-press'), []);
+});
+
+test('lastSets: skips skip entries and orders by setIndex', () => {
+  const state = {
+    ...defaultState(),
+    sessions: [
+      {
+        sets: [
+          { exerciseId: 'barbell-bench-press', skipped: true, at: 1 },
+          { exerciseId: 'barbell-bench-press', setIndex: 1, weight: 150, reps: 5, at: 2 },
+          { exerciseId: 'barbell-bench-press', setIndex: 0, weight: 145, reps: 5, at: 3 },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(lastSets(state, 'barbell-bench-press'), [
+    { weight: 145, reps: 5 },
+    { weight: 150, reps: 5 },
+  ]);
+});
+
+test('lastSets: uses the most recent session that contains the slug', () => {
+  const state = {
+    ...defaultState(),
+    sessions: [
+      { sets: [{ exerciseId: 'barbell-bench-press', setIndex: 0, weight: 100, reps: 5, at: 1 }] },
+      { sets: [{ exerciseId: 'barbell-back-squat', setIndex: 0, weight: 200, reps: 5, at: 2 }] },
+      { sets: [{ exerciseId: 'barbell-bench-press', setIndex: 0, weight: 160, reps: 5, at: 3 }] },
+    ],
+  };
+  assert.deepEqual(lastSets(state, 'barbell-bench-press'), [{ weight: 160, reps: 5 }]);
+});
+
+// ---------------------------------------------------------------------------
+// Review Focus: a live session that spans a week rollover still marks the
+// slot in the reset week, by stable slotIndex, not by a stale key.
+// ---------------------------------------------------------------------------
+
+test('Review Focus: live started W48, finished in W49, marks the slot in the reset week', () => {
+  const startedAt = new Date(2026, 10, 29, 22, 0, 0).getTime(); // Sun Nov 29 2026 22:00 local
+  const finishedAt = new Date(2026, 10, 30, 0, 30, 0).getTime(); // Mon Nov 30 2026 00:30 local
+
+  const startKey = weekKey(new Date(startedAt));
+  const finishKey = weekKey(new Date(finishedAt));
+  assert.notEqual(startKey, finishKey); // sanity: the rollover actually happened
+
+  let state = startSession(defaultState(), 3, startedAt);
+  assert.equal(state.live.weekKey, startKey);
+
+  state = checkEveryRow(state);
+  state = finishCardio(state, startedAt + 1000);
+  const result = finishSession(state, finishedAt);
+
+  assert.equal(result.week.key, finishKey);
+  assert.equal(result.sessions[0].status, 'done');
+  assert.equal(result.week.slots[3].doneSessionId, result.sessions[0].id);
+});

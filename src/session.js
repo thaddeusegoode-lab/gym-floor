@@ -1,0 +1,467 @@
+import { PAIRINGS, LIFTS, CORE_POOL, CARDIO, PROGRAM_VERSION } from './program.js';
+import { workingWeight } from './percent.js';
+import { resolveMax } from './maxes.js';
+import { ensureWeek } from './week.js';
+
+const REST_MS = 90000;
+const RECONCILE_MS = 6 * 60 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// Row / card builders
+// ---------------------------------------------------------------------------
+
+function makeRow({ exerciseId, setIndex, label, prescribedWeight, prescribedReps, unit }) {
+  const row = {
+    exerciseId,
+    setIndex,
+    label,
+    prescribedWeight,
+    prescribedReps,
+    weight: prescribedWeight,
+    reps: prescribedReps,
+    checked: false,
+    checkedAt: null,
+    restEndsAt: null,
+  };
+  if (unit) {
+    row.unit = unit;
+  }
+  return row;
+}
+
+function liftWeight(state, exerciseId, reps) {
+  const lift = LIFTS[exerciseId];
+  const { max } = resolveMax(state, exerciseId);
+  return workingWeight({ max, reps, step: lift.step, adjust: state.adjusts[exerciseId] || 0 });
+}
+
+function buildLiftCard(state, liftSpec) {
+  const { exerciseId, sets, reps } = liftSpec;
+  const weight = liftWeight(state, exerciseId, reps);
+  const rows = [];
+  for (let i = 0; i < sets; i++) {
+    rows.push(
+      makeRow({
+        exerciseId,
+        setIndex: i,
+        label: String(i + 1),
+        prescribedWeight: weight,
+        prescribedReps: reps,
+      })
+    );
+  }
+  return { type: 'lift', exerciseIds: [exerciseId], rows, skipped: false };
+}
+
+function buildSupersetCard(state, liftA, liftB) {
+  const pairCount = Math.min(liftA.sets, liftB.sets);
+  const weightA = liftWeight(state, liftA.exerciseId, liftA.reps);
+  const weightB = liftWeight(state, liftB.exerciseId, liftB.reps);
+  const rows = [];
+  for (let i = 0; i < pairCount; i++) {
+    rows.push(
+      makeRow({
+        exerciseId: liftA.exerciseId,
+        setIndex: i,
+        label: `${i + 1}A`,
+        prescribedWeight: weightA,
+        prescribedReps: liftA.reps,
+      })
+    );
+    rows.push(
+      makeRow({
+        exerciseId: liftB.exerciseId,
+        setIndex: i,
+        label: `${i + 1}B`,
+        prescribedWeight: weightB,
+        prescribedReps: liftB.reps,
+      })
+    );
+  }
+  return {
+    type: 'superset',
+    exerciseIds: [liftA.exerciseId, liftB.exerciseId],
+    rows,
+    skipped: false,
+  };
+}
+
+function cardioMachineFor(state) {
+  return CARDIO.machines.includes(state.cardioMachine) ? state.cardioMachine : CARDIO.machines[0];
+}
+
+function buildCardioCard(state) {
+  return {
+    type: 'cardio',
+    exerciseIds: [],
+    rows: [],
+    skipped: false,
+    machine: cardioMachineFor(state),
+    cardioStartedAt: null,
+    cardioElapsedMs: 0,
+    cardioDone: false,
+  };
+}
+
+function buildCoreCard(entry) {
+  const unit = 'seconds' in entry ? 'seconds' : 'reps';
+  const value = unit === 'seconds' ? entry.seconds : entry.reps;
+  const rows = [];
+  for (let i = 0; i < entry.sets; i++) {
+    rows.push(
+      makeRow({
+        exerciseId: entry.exerciseId,
+        setIndex: i,
+        label: String(i + 1),
+        prescribedWeight: null,
+        prescribedReps: value,
+        unit,
+      })
+    );
+  }
+  return { type: 'core', exerciseIds: [entry.exerciseId], rows, skipped: false };
+}
+
+/**
+ * Builds the ordered list of cards for a session: 3 lift cards, 1 superset
+ * card (lifts[3] vs lifts[4]), 1 cardio card, 3 core cards (rotating through
+ * CORE_POOL by how many sessions have been logged so far).
+ *
+ * @param {object} state
+ * @param {string} pairingId
+ * @returns {object[]} cards
+ */
+export function buildCards(state, pairingId) {
+  const pairing = PAIRINGS.find((p) => p.id === pairingId);
+  const cards = [];
+  for (let i = 0; i < 3; i++) {
+    cards.push(buildLiftCard(state, pairing.lifts[i]));
+  }
+  cards.push(buildSupersetCard(state, pairing.lifts[3], pairing.lifts[4]));
+  cards.push(buildCardioCard(state));
+  for (let k = 0; k < 3; k++) {
+    const idx = (state.sessions.length * 3 + k) % CORE_POOL.length;
+    cards.push(buildCoreCard(CORE_POOL[idx]));
+  }
+  return cards;
+}
+
+// ---------------------------------------------------------------------------
+// Live session lifecycle
+// ---------------------------------------------------------------------------
+
+/**
+ * Starts a new live session for the given slot. Returns `state` unchanged
+ * if a live session is already in progress (the UI should resume instead).
+ *
+ * @param {object} state
+ * @param {number} slotIndex
+ * @param {number} now - ms timestamp
+ * @returns {object} new state
+ */
+export function startSession(state, slotIndex, now) {
+  if (state.live) {
+    return state;
+  }
+  const ensured = ensureWeek(state, new Date(now));
+  const slot = ensured.week.slots[slotIndex];
+  const cards = buildCards(ensured, slot.pairingId);
+  const live = {
+    id: 's' + now,
+    startedAt: now,
+    lastTouchedAt: now,
+    pairingId: slot.pairingId,
+    slotIndex,
+    programVersion: PROGRAM_VERSION,
+    weekKey: ensured.week.key,
+    cardIndex: 0,
+    cards,
+  };
+  return { ...ensured, live };
+}
+
+/**
+ * Index of the first unchecked row in a card, or null if every row is
+ * checked. Purely derived -- never stored.
+ */
+export function activeRow(card) {
+  const idx = card.rows.findIndex((r) => !r.checked);
+  return idx === -1 ? null : idx;
+}
+
+function updateLiveCard(state, cardIndex, updater) {
+  const cards = state.live.cards.map((card, ci) => (ci === cardIndex ? updater(card) : card));
+  return { ...state, live: { ...state.live, cards } };
+}
+
+/**
+ * Marks a row checked, stamping `checkedAt` and (except for the "A" half
+ * of a superset row) a 90s `restEndsAt`. Touches the live session.
+ */
+export function checkRow(state, cardIndex, rowIndex, now) {
+  const next = updateLiveCard(state, cardIndex, (card) => {
+    const rows = card.rows.map((row, ri) => {
+      if (ri !== rowIndex) return row;
+      const isSupersetA = card.type === 'superset' && row.label.endsWith('A');
+      return {
+        ...row,
+        checked: true,
+        checkedAt: now,
+        restEndsAt: isSupersetA ? null : now + REST_MS,
+      };
+    });
+    return { ...card, rows };
+  });
+  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+}
+
+/**
+ * Clears a row's checked state back to unchecked.
+ */
+export function uncheckRow(state, cardIndex, rowIndex) {
+  return updateLiveCard(state, cardIndex, (card) => {
+    const rows = card.rows.map((row, ri) =>
+      ri !== rowIndex ? row : { ...row, checked: false, checkedAt: null, restEndsAt: null }
+    );
+    return { ...card, rows };
+  });
+}
+
+/**
+ * Nudges a row's weight or reps by one unit (weight by the lift's step,
+ * reps by one). Allowed on checked rows. Nudging weight on a row whose
+ * weight is null (core/cardio rows have none) is a no-op.
+ *
+ * @param {object} state
+ * @param {number} cardIndex
+ * @param {number} rowIndex
+ * @param {'weight' | 'reps'} field
+ * @param {number} delta
+ */
+export function nudgeRow(state, cardIndex, rowIndex, field, delta) {
+  const card = state.live.cards[cardIndex];
+  const row = card.rows[rowIndex];
+
+  if (field === 'weight') {
+    if (row.weight === null) {
+      return state;
+    }
+    const step = LIFTS[row.exerciseId].step;
+    const next = Math.max(step, row.weight + step * delta);
+    return updateLiveCard(state, cardIndex, (c) => ({
+      ...c,
+      rows: c.rows.map((r, ri) => (ri === rowIndex ? { ...r, weight: next } : r)),
+    }));
+  }
+
+  if (field === 'reps') {
+    const next = Math.max(1, row.reps + delta);
+    return updateLiveCard(state, cardIndex, (c) => ({
+      ...c,
+      rows: c.rows.map((r, ri) => (ri === rowIndex ? { ...r, reps: next } : r)),
+    }));
+  }
+
+  return state;
+}
+
+/**
+ * Marks a card skipped. Touches the live session.
+ */
+export function skipCard(state, cardIndex, now) {
+  const next = updateLiveCard(state, cardIndex, (card) => ({ ...card, skipped: true }));
+  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+}
+
+/**
+ * Whether a card is fully resolved: skipped, or (for cardio) finished, or
+ * (lift/superset/core) every row checked.
+ */
+export function cardDone(card) {
+  if (card.skipped) {
+    return true;
+  }
+  if (card.type === 'cardio') {
+    return card.cardioDone === true;
+  }
+  return card.rows.every((r) => r.checked);
+}
+
+function findCardioIndex(cards) {
+  return cards.findIndex((c) => c.type === 'cardio');
+}
+
+/**
+ * Starts (or resumes) the cardio timer on the session's cardio card.
+ */
+export function startCardio(state, now) {
+  const idx = findCardioIndex(state.live.cards);
+  const next = updateLiveCard(state, idx, (card) => ({ ...card, cardioStartedAt: now }));
+  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+}
+
+/**
+ * Pauses the cardio timer, folding elapsed time into `cardioElapsedMs`.
+ */
+export function pauseCardio(state, now) {
+  const idx = findCardioIndex(state.live.cards);
+  const card = state.live.cards[idx];
+  if (card.cardioStartedAt === null) {
+    return state;
+  }
+  const elapsed = now - card.cardioStartedAt;
+  const next = updateLiveCard(state, idx, (c) => ({
+    ...c,
+    cardioStartedAt: null,
+    cardioElapsedMs: c.cardioElapsedMs + elapsed,
+  }));
+  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+}
+
+/**
+ * Stops the cardio timer (folding any running elapsed time) and marks the
+ * cardio card done.
+ */
+export function finishCardio(state, now) {
+  const idx = findCardioIndex(state.live.cards);
+  const card = state.live.cards[idx];
+  const elapsed = card.cardioStartedAt !== null ? now - card.cardioStartedAt : 0;
+  const next = updateLiveCard(state, idx, (c) => ({
+    ...c,
+    cardioStartedAt: null,
+    cardioElapsedMs: c.cardioElapsedMs + elapsed,
+    cardioDone: true,
+  }));
+  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+}
+
+/**
+ * Moves to the next card, capped at `cards.length` (meaning "past the
+ * last card").
+ */
+export function advance(state) {
+  const { cardIndex, cards } = state.live;
+  const next = Math.min(cardIndex + 1, cards.length);
+  return { ...state, live: { ...state.live, cardIndex: next } };
+}
+
+/**
+ * Updates `lastTouchedAt` on the live session without otherwise changing
+ * anything. No-op if there is no live session.
+ */
+export function touch(state, now) {
+  if (!state.live) {
+    return state;
+  }
+  return { ...state, live: { ...state.live, lastTouchedAt: now } };
+}
+
+function flattenSets(live, now) {
+  const sets = [];
+  for (const card of live.cards) {
+    if (card.skipped) {
+      for (const exerciseId of card.exerciseIds) {
+        sets.push({ sessionId: live.id, exerciseId, skipped: true, at: now });
+      }
+      continue;
+    }
+    for (const row of card.rows) {
+      if (row.checked) {
+        sets.push({
+          sessionId: live.id,
+          exerciseId: row.exerciseId,
+          setIndex: row.setIndex,
+          prescribedWeight: row.prescribedWeight,
+          prescribedReps: row.prescribedReps,
+          weight: row.weight,
+          reps: row.reps,
+          at: row.checkedAt,
+        });
+      }
+    }
+  }
+  return sets;
+}
+
+/**
+ * Closes out the live session: flattens checked rows (plus one skip entry
+ * per skipped card's exercises) into `sets`, appends the session record to
+ * `sessions`, marks the slot's `doneSessionId` when every non-skipped card
+ * is done, and clears `live`. Runs `ensureWeek` first so a week rollover
+ * mid-session still marks the right (reset) week.
+ *
+ * @param {object} state
+ * @param {number} now - ms timestamp
+ */
+export function finishSession(state, now) {
+  const ensured = ensureWeek(state, new Date(now));
+  const live = ensured.live;
+  const sets = flattenSets(live, now);
+  const status = live.cards.every(cardDone) ? 'done' : 'partial';
+  const cardioCard = live.cards.find((c) => c.type === 'cardio');
+
+  const session = {
+    id: live.id,
+    startedAt: live.startedAt,
+    endedAt: now,
+    pairingId: live.pairingId,
+    slotIndex: live.slotIndex,
+    programVersion: live.programVersion,
+    status,
+    cards: live.cards,
+    sets,
+    cardio: {
+      machine: cardioCard.machine,
+      minutes: Math.round(cardioCard.cardioElapsedMs / 60000),
+    },
+  };
+
+  let week = ensured.week;
+  if (status === 'done') {
+    week = {
+      ...week,
+      slots: week.slots.map((slot, i) =>
+        i === live.slotIndex ? { ...slot, doneSessionId: live.id } : slot
+      ),
+    };
+  }
+
+  return {
+    ...ensured,
+    week,
+    sessions: [...ensured.sessions, session],
+    live: null,
+    cardioMachine: cardioCard.machine,
+  };
+}
+
+/**
+ * If the live session has gone stale (untouched for more than 6 hours),
+ * closes it out as a partial session at the last-touched time. Otherwise
+ * returns `state` unchanged.
+ */
+export function reconcileLive(state, now) {
+  if (!state.live) {
+    return state;
+  }
+  if (now - state.live.lastTouchedAt > RECONCILE_MS) {
+    return finishSession(state, state.live.lastTouchedAt);
+  }
+  return state;
+}
+
+/**
+ * The most recent logged sets for a lift, in setIndex order, from the most
+ * recent session that contains it. `[]` if the lift has never been logged.
+ */
+export function lastSets(state, slug) {
+  for (let i = state.sessions.length - 1; i >= 0; i--) {
+    const matches = state.sessions[i].sets
+      .filter((s) => s.exerciseId === slug && !s.skipped)
+      .sort((a, b) => a.setIndex - b.setIndex);
+    if (matches.length > 0) {
+      return matches.map((s) => ({ weight: s.weight, reps: s.reps }));
+    }
+  }
+  return [];
+}
