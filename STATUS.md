@@ -8,6 +8,7 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
 `scripts/deploy.sh`). 293 tests. Awaiting Henry's three phone checks.
 
 ## Done
+- 2026-11-29 1.0.1: bottom tabs, ‹ Week back control in sessions, tap feedback and motion; deployed
 - 2026-11-29 Deployed to GitHub Pages; manifest, sw.js, figures, fonts all serve 200 (plan Task 16)
 
 - 2026-11-27 Task 1-3: scaffold, fonts, smoke test; percent and progression
