@@ -167,9 +167,46 @@ function stepperHtml(row, rowIndex) {
   return h`<div class="stepper">${raw(weightButtons)}${raw(repButtons)}</div>`;
 }
 
-function restHtml(restMs) {
-  const pct = Math.round((restMs / REST_MS) * 100);
-  return h`<div class="rest"><div class="rest-fill" style="width:${pct}%"></div><span>${format(restMs)}</span></div>`;
+function restPercent(restMs) {
+  return Math.round((restMs / REST_MS) * 100);
+}
+
+// `data-rest="<rowIndex>"` and `.rest-time` are the patch handles: the 1s
+// tick rewrites this bar in place (see `patchRest`) rather than re-rendering
+// the screen, which would restart the figure's WebP and snap the open
+// `<details class="howto">` shut every second.
+function restHtml(restMs, rowIndex) {
+  return h`<div class="rest" data-rest="${rowIndex}"><div class="rest-fill" style="width:${restPercent(restMs)}%"></div><span class="rest-time">${format(restMs)}</span></div>`;
+}
+
+/**
+ * Updates every rendered rest bar in `root` in place: the `.rest-fill`
+ * width percent and the `.rest-time` text for that row's remaining rest.
+ * Touches nothing else -- no `innerHTML`, no re-bind -- so the figure keeps
+ * looping and an open `How to do it` stays open while a rest counts down.
+ *
+ * Rows whose bar is not in the DOM (no rest, or already expired and
+ * re-rendered away) are skipped.
+ *
+ * @param {Element} root
+ * @param {object} card - the card currently rendered in `root`
+ * @param {number} now - ms timestamp
+ */
+export function patchRest(root, card, now) {
+  card.rows.forEach((row, rowIndex) => {
+    const fill = root.querySelector(`[data-rest="${rowIndex}"] .rest-fill`);
+    const label = root.querySelector(`[data-rest="${rowIndex}"] .rest-time`);
+    if (!fill && !label) {
+      return;
+    }
+    const ms = remaining(row.restEndsAt, now);
+    if (fill) {
+      fill.style.width = `${restPercent(ms)}%`;
+    }
+    if (label) {
+      label.textContent = format(ms);
+    }
+  });
 }
 
 function rowHtml(card, row, rowIndex, now, state, cardIndex) {
@@ -190,7 +227,7 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
     <span class="set-label">${label}</span>
     <button type="button" class="chip" data-nudge="${rowIndex}">${chipText(row)}</button>
     <button type="button" class="check" data-check="${rowIndex}">✓</button>
-  </div>${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}${raw(rowMs > 0 ? restHtml(rowMs) : '')}`;
+  </div>${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}${raw(rowMs > 0 ? restHtml(rowMs, rowIndex) : '')}`;
 }
 
 /**
@@ -350,19 +387,31 @@ export function bindLiftCard(root, store, nav) {
   const card = store.get().live.cards[currentCardIndex(store)];
   const hasRest = card.rows.some((r) => r.restEndsAt > Date.now());
   if (hasRest) {
+    root.__lastRemaining = card.rows.map((r) => remaining(r.restEndsAt, Date.now()));
     root.__tick = setInterval(() => {
       const now = Date.now();
       const liveCard = store.get().live.cards[currentCardIndex(store)];
       const current = liveCard.rows.map((r) => remaining(r.restEndsAt, now));
       const previous = root.__lastRemaining;
-      if (previous) {
-        const crossed = current.some((ms, i) => previous[i] > 0 && ms === 0);
-        if (crossed && navigator.vibrate) {
+      root.__lastRemaining = current;
+
+      // Normal second: patch the bar in place. A whole-screen re-render
+      // here would restart the figure's WebP, snap `How to do it` shut,
+      // and drop any tap that landed during the innerHTML swap.
+      patchRest(root, liveCard, now);
+
+      const crossed = previous
+        ? current.some((ms, i) => previous[i] > 0 && ms === 0)
+        : false;
+      if (crossed) {
+        if (navigator.vibrate) {
           navigator.vibrate(200);
         }
+        // Only a rest reaching zero changes the markup (the bar goes
+        // away), so only that re-renders -- and re-binding stops this
+        // interval if no rest is left.
+        store.set((s) => s);
       }
-      root.__lastRemaining = current;
-      store.set((s) => s);
     }, 1000);
   }
 }

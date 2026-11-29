@@ -7,6 +7,12 @@
   flex-direction: column;
 }
 
+/* The 1s tick toggles `el.hidden` (cardio's `Done`) instead of re-rendering
+   the screen, so `hidden` has to beat every class rule below. */
+[hidden] {
+  display: none !important;
+}
+
 .muted {
   color: var(--muted);
 }

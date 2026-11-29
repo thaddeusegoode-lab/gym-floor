@@ -4,7 +4,13 @@ import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
 import { startSession, checkRow } from '../src/session.js';
 import { remaining, format } from '../src/timer.js';
-import { renderLiftCard, checkAction, primaryAction, skipAction } from '../src/ui/lift.js';
+import {
+  renderLiftCard,
+  checkAction,
+  primaryAction,
+  skipAction,
+  patchRest,
+} from '../src/ui/lift.js';
 
 // Slot 3 is the "chest-triceps" pairing: 3 lift cards (bench, incline,
 // fly), 1 superset (triceps pushdown A / skull crusher B), 1 cardio, 3
@@ -178,4 +184,106 @@ test('renderLiftCard: core card has no Adjust, no percent line, and a reps/secon
   assert.ok(!html.includes('Adjust'));
   assert.ok(!html.includes('% of your'));
   assert.ok(/\d+ s</.test(html) || /\d+ reps</.test(html));
+});
+
+// ---------------------------------------------------------------------------
+// patchRest: the 1s tick updates the rest bar in place instead of
+// re-rendering the whole screen (which restarted the figure and snapped
+// `<details class="howto">` shut every second).
+// ---------------------------------------------------------------------------
+
+// A root whose `innerHTML` setter throws, so a patch that re-renders fails
+// loudly, and whose querySelector hands back the stub elements it is asked
+// for.
+function fakePatchRoot(map) {
+  const root = {
+    querySelector(sel) {
+      return map[sel] || null;
+    },
+    querySelectorAll(sel) {
+      return map[sel] ? [map[sel]] : [];
+    },
+  };
+  Object.defineProperty(root, 'innerHTML', {
+    get() {
+      return '';
+    },
+    set() {
+      throw new Error('patchRest must not write innerHTML');
+    },
+  });
+  return root;
+}
+
+function withRest(state, cardIndex, rowIndex, restEndsAt) {
+  return {
+    ...state,
+    live: {
+      ...state.live,
+      cards: state.live.cards.map((c, ci) =>
+        ci !== cardIndex
+          ? c
+          : {
+              ...c,
+              rows: c.rows.map((r, ri) =>
+                ri === rowIndex ? { ...r, checked: true, checkedAt: 0, restEndsAt } : r
+              ),
+            }
+      ),
+    },
+  };
+}
+
+test('renderLiftCard: a rest bar carries data-rest=<rowIndex> and a .rest-time span for patching', () => {
+  const now = Date.now();
+  const state = withRest(buildState(now), 0, 0, now + 60000);
+  const html = renderLiftCard(state, state.live.cards[0], { now });
+
+  assert.ok(html.includes('data-rest="0"'), 'rest bar should be keyed to its row index');
+  assert.ok(html.includes('class="rest-time"'), 'the remaining-time span needs its own class');
+});
+
+test('patchRest: writes the formatted remaining time and the fill width percent, never innerHTML', () => {
+  const now = Date.now();
+  const state = withRest(buildState(now), 0, 0, now + 60000);
+  const card = state.live.cards[0];
+
+  const fill = { style: {} };
+  const label = { textContent: 'stale' };
+  const root = fakePatchRoot({
+    '[data-rest="0"] .rest-fill': fill,
+    '[data-rest="0"] .rest-time': label,
+  });
+
+  patchRest(root, card, now);
+
+  assert.equal(label.textContent, '1:00');
+  assert.equal(fill.style.width, '67%');
+});
+
+test('patchRest: at zero writes 0:00 and a 0% fill', () => {
+  const now = Date.now();
+  const state = withRest(buildState(now), 0, 0, now - 1);
+  const card = state.live.cards[0];
+
+  const fill = { style: {} };
+  const label = { textContent: 'stale' };
+  const root = fakePatchRoot({
+    '[data-rest="0"] .rest-fill': fill,
+    '[data-rest="0"] .rest-time': label,
+  });
+
+  patchRest(root, card, now);
+
+  assert.equal(label.textContent, '0:00');
+  assert.equal(fill.style.width, '0%');
+});
+
+test('patchRest: a row with no rendered rest bar is simply skipped', () => {
+  const now = Date.now();
+  const state = withRest(buildState(now), 0, 0, now + 30000);
+  const card = state.live.cards[0];
+  const root = fakePatchRoot({});
+
+  assert.doesNotThrow(() => patchRest(root, card, now));
 });

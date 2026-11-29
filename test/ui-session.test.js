@@ -4,6 +4,7 @@ import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
 import { startSession, summaryFromLive } from '../src/session.js';
 import { renderSession } from '../src/ui/session.js';
+import { patchCardioClock } from '../src/ui/cardio.js';
 
 // Slot 3 is the "chest-triceps" pairing: 3 lift cards, 1 superset, 1
 // cardio (index 4), 3 core cards (indices 5-7) -- 8 cards total.
@@ -46,7 +47,9 @@ test('renderSession: cardio card (not started) shows four machine chips, treadmi
 
   assert.ok(html.includes('20:00'));
   assert.ok(html.includes('Start'));
-  assert.ok(!html.includes('data-done'));
+  // `Done` ships in the markup but `hidden`, so the 1s tick can reveal it
+  // with `patchCardioClock` instead of re-rendering the screen.
+  assert.ok(html.includes('data-done hidden'));
 });
 
 test('renderSession: cardio card 5 min in shows 15:00, Pause, and a Done control', () => {
@@ -59,6 +62,7 @@ test('renderSession: cardio card 5 min in shows 15:00, Pause, and a Done control
   assert.ok(html.includes('15:00'));
   assert.ok(html.includes('Pause'));
   assert.ok(html.includes('data-done'));
+  assert.ok(!html.includes('data-done hidden'));
 });
 
 test('renderSession: a core card with seconds rows renders a chip ending in " s"', () => {
@@ -114,4 +118,71 @@ test('summaryFromLive: two checked bench rows at 175x5 gives sets 2 and lbMoved 
 
   assert.equal(summary.sets, 2);
   assert.equal(summary.lbMoved, 1750);
+});
+
+// ---------------------------------------------------------------------------
+// patchCardioClock: the 1s tick updates the clock in place (same reason as
+// patchRest -- a whole-screen re-render restarts figures and drops taps).
+// ---------------------------------------------------------------------------
+
+function fakePatchRoot(map) {
+  const root = {
+    querySelector(sel) {
+      return map[sel] || null;
+    },
+    querySelectorAll(sel) {
+      return map[sel] ? [map[sel]] : [];
+    },
+  };
+  Object.defineProperty(root, 'innerHTML', {
+    get() {
+      return '';
+    },
+    set() {
+      throw new Error('patchCardioClock must not write innerHTML');
+    },
+  });
+  return root;
+}
+
+test('patchCardioClock: writes the countdown and keeps Done hidden before five minutes, never innerHTML', () => {
+  const now = Date.now();
+  const card = { type: 'cardio', machine: 'treadmill', cardioStartedAt: now - 60000, cardioElapsedMs: 0, cardioDone: false };
+
+  const clock = { textContent: 'stale' };
+  const done = { hidden: false };
+  const root = fakePatchRoot({ '.cardio-clock': clock, '[data-done]': done });
+
+  patchCardioClock(root, card, now);
+
+  assert.equal(clock.textContent, '19:00');
+  assert.equal(done.hidden, true);
+});
+
+test('patchCardioClock: past five minutes reveals Done without a re-render', () => {
+  const now = Date.now();
+  const card = { type: 'cardio', machine: 'treadmill', cardioStartedAt: now - 6 * 60000, cardioElapsedMs: 0, cardioDone: false };
+
+  const clock = { textContent: 'stale' };
+  const done = { hidden: true };
+  const root = fakePatchRoot({ '.cardio-clock': clock, '[data-done]': done });
+
+  patchCardioClock(root, card, now);
+
+  assert.equal(clock.textContent, '14:00');
+  assert.equal(done.hidden, false);
+});
+
+test('patchCardioClock: at zero writes 0:00 and reveals Done', () => {
+  const now = Date.now();
+  const card = { type: 'cardio', machine: 'treadmill', cardioStartedAt: null, cardioElapsedMs: 20 * 60000, cardioDone: false };
+
+  const clock = { textContent: 'stale' };
+  const done = { hidden: true };
+  const root = fakePatchRoot({ '.cardio-clock': clock, '[data-done]': done });
+
+  patchCardioClock(root, card, now);
+
+  assert.equal(clock.textContent, '0:00');
+  assert.equal(done.hidden, false);
 });

@@ -25,6 +25,35 @@ function elapsedMs(card, now) {
   return card.cardioElapsedMs + (card.cardioStartedAt ? now - card.cardioStartedAt : 0);
 }
 
+function remainingMsFor(card, now) {
+  return Math.max(0, CARDIO.minutes * 60000 - elapsedMs(card, now));
+}
+
+function doneEnabledFor(card, now) {
+  const elapsed = elapsedMs(card, now);
+  return elapsed >= DONE_ENABLED_AFTER_MS || remainingMsFor(card, now) === 0;
+}
+
+/**
+ * Updates the rendered cardio card in place: the `.cardio-clock` countdown
+ * and whether `Done` is showing. Touches nothing else -- no `innerHTML`, no
+ * re-bind -- so the 1s tick never swaps the screen out from under a tap.
+ *
+ * @param {Element} root
+ * @param {object} card - the cardio card currently rendered in `root`
+ * @param {number} now - ms timestamp
+ */
+export function patchCardioClock(root, card, now) {
+  const clock = root.querySelector('.cardio-clock');
+  if (clock) {
+    clock.textContent = format(remainingMsFor(card, now));
+  }
+  const done = root.querySelector('[data-done]');
+  if (done) {
+    done.hidden = !doneEnabledFor(card, now);
+  }
+}
+
 function chipsHtml(card) {
   return CARDIO.machines
     .map((machine) => {
@@ -60,14 +89,14 @@ export function renderCardio(state, card, { now }) {
   const total = state.live.cards.length;
   const strip = `Cardio · ${cardIndex + 1} of ${total}`;
 
-  const elapsed = elapsedMs(card, now);
-  const remainingMs = Math.max(0, CARDIO.minutes * 60000 - elapsed);
+  const remainingMs = remainingMsFor(card, now);
   const running = card.cardioStartedAt !== null;
   const primaryLabel = running ? 'Pause' : 'Start';
-  const doneEnabled = elapsed >= DONE_ENABLED_AFTER_MS || remainingMs === 0;
-  const doneHtml = doneEnabled
-    ? h`<button type="button" class="btn-primary" data-done>Done</button>`
-    : '';
+
+  // `Done` is always in the markup, `hidden` until it is earned, so the 1s
+  // tick can reveal it with `patchCardioClock` instead of re-rendering.
+  const hiddenAttr = doneEnabledFor(card, now) ? '' : ' hidden';
+  const doneHtml = h`<button type="button" class="btn-primary" data-done${raw(hiddenAttr)}>Done</button>`;
 
   return h`<div class="cardio-card">
     <div class="progress-strip">${strip}</div>
@@ -128,17 +157,25 @@ export function bindCardio(root, store, nav) {
 
   const card = store.get().live.cards[store.get().live.cardIndex];
   if (card.cardioStartedAt !== null) {
+    root.__cardioLastRemaining = remainingMsFor(card, Date.now());
     root.__tick = setInterval(() => {
       const now = Date.now();
       const s = store.get();
       const liveCard = s.live.cards[s.live.cardIndex];
-      const remainingMs = Math.max(0, CARDIO.minutes * 60000 - elapsedMs(liveCard, now));
+      const remainingMs = remainingMsFor(liveCard, now);
       const previous = root.__cardioLastRemaining;
-      if (previous !== undefined && previous > 0 && remainingMs === 0 && navigator.vibrate) {
-        navigator.vibrate(200);
-      }
       root.__cardioLastRemaining = remainingMs;
-      store.set((s2) => s2);
+
+      // Normal second: patch the clock (and `Done`'s visibility) in place.
+      patchCardioClock(root, liveCard, now);
+
+      if (previous !== undefined && previous > 0 && remainingMs === 0) {
+        if (navigator.vibrate) {
+          navigator.vibrate(200);
+        }
+        // Zero is the one tick that needs the state written through.
+        store.set((s2) => s2);
+      }
     }, 1000);
   }
 }
