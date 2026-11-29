@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
-import { renderHome } from '../src/ui/home.js';
+import { renderHome, slotTapAction } from '../src/ui/home.js';
 
 // Builds a default state anchored to Nov 27 2026 (week 2026-W48, 4 rec + 3
 // extra slots), with slots 0-2 (the first three rec slots) marked done.
@@ -44,7 +44,10 @@ test('renderHome: RECOMMENDED appears before EXTRA', () => {
 
 test('renderHome: exactly one Start button, inside the fourth row', () => {
   const html = renderHome(buildState());
-  const startCount = html.split('Start').length - 1;
+  // Counted by the primary's own class rather than by the word: since
+  // finding 9 the rows are buttons, so every openable row names its action
+  // in an aria-label too -- "exactly one Start" is about the one 64px slab.
+  const startCount = (html.match(/class="btn-primary start-btn"/g) || []).length;
   assert.equal(startCount, 1);
 
   // Slot 3 (the 4th rec slot, n=4) is the only undone rec slot -> nextUp.
@@ -133,6 +136,95 @@ test('renderHome: with state.live on slot 3, the slot-3 card is "live" with Resu
     assert.ok(/class="[^"]*\blocked\b[^"]*"/.test(card), `missing locked class: ${card}`);
     assert.ok(card.includes('aria-disabled="true"'), `missing aria-disabled: ${card}`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Finding 1 (P0): with a session live, a list-row tap called startSession,
+// which returns the state unchanged, and then navigated to `session` anyway
+// -- so tapping workout 6 opened workout 4's session with no message. The
+// week strip blocked the same tap; the list did not.
+// ---------------------------------------------------------------------------
+
+function rowsFrom(html) {
+  const listStart = html.indexOf('week-list');
+  assert.notEqual(listStart, -1);
+  return html.slice(listStart).match(/<(?:button|div)[^>]*class="row[^"]*"[^>]*>[\s\S]*?<\/(?:button|div)>/g) || [];
+}
+
+function rowForSlot(html, slotIndex) {
+  const rows = rowsFrom(html).filter((row) => row.includes(`data-slot="${slotIndex}"`));
+  assert.equal(rows.length, 1, `expected exactly one list row for slot ${slotIndex}`);
+  return rows[0];
+}
+
+test('renderHome: with a live session, every other openable row is locked and aria-disabled', () => {
+  const html = renderHome(buildState({ live: { slotIndex: 3 } }));
+
+  // Slot 3 is live: its row keeps the primary, now reading Resume.
+  const liveRow = rowForSlot(html, 3);
+  assert.ok(/class="row next"/.test(liveRow), `the live row stays the active one: ${liveRow}`);
+  assert.ok(liveRow.includes('Resume'));
+  assert.ok(!liveRow.includes('aria-disabled'));
+
+  // Slots 4-6 are the undone extra slots: openable normally, locked now.
+  for (const slotIndex of [4, 5, 6]) {
+    const row = rowForSlot(html, slotIndex);
+    assert.ok(/class="row locked"/.test(row), `slot ${slotIndex} should be locked: ${row}`);
+    assert.ok(row.includes('aria-disabled="true"'), `slot ${slotIndex} should be aria-disabled`);
+    assert.ok(row.includes('In another workout'), `slot ${slotIndex} should say why it is locked`);
+  }
+});
+
+test('renderHome: with no live session, no row is locked', () => {
+  const html = renderHome(buildState());
+  assert.ok(!html.includes('aria-disabled'));
+  assert.ok(!html.includes('In another workout'));
+  for (const slotIndex of [4, 5, 6]) {
+    assert.ok(/class="row"/.test(rowForSlot(html, slotIndex)));
+  }
+});
+
+test('renderHome: every row with an action is a button, and done rows are not', () => {
+  const html = renderHome(buildState());
+  for (const row of rowsFrom(html)) {
+    const hasAction = row.includes('data-slot="');
+    assert.equal(
+      row.startsWith('<button'),
+      hasAction,
+      `a row is a button exactly when it has an action: ${row.slice(0, 120)}`
+    );
+  }
+  // Slots 0-2 are done: no action, so no control.
+  const list = html.slice(html.indexOf('week-list'));
+  for (const slotIndex of [0, 1, 2]) {
+    assert.ok(!list.includes(`data-slot="${slotIndex}"`), `done slot ${slotIndex} should have no action`);
+  }
+});
+
+test('slotTapAction: with a session live, a tap on any other slot is refused', () => {
+  const state = buildState({ live: { slotIndex: 3 } });
+  for (const slotIndex of [0, 4, 5, 6]) {
+    assert.equal(
+      slotTapAction(state, slotIndex, Date.now()),
+      null,
+      `slot ${slotIndex} must not transition while slot 3 is live`
+    );
+  }
+});
+
+test('slotTapAction: the live slot resumes -- same state, and the caller navigates', () => {
+  const state = buildState({ live: { slotIndex: 3 } });
+  const next = slotTapAction(state, 3, Date.now());
+  assert.notEqual(next, null, 'the live slot is tappable to resume');
+  assert.equal(next.live, state.live, 'resuming does not rebuild the live session');
+});
+
+test('slotTapAction: with nothing live, a tap starts that slot', () => {
+  const state = buildState();
+  const next = slotTapAction(state, 5, Date.now());
+  assert.notEqual(next, null);
+  assert.equal(next.live.slotIndex, 5);
+  assert.ok(next.live.cards.length > 0);
 });
 
 test('renderHome: a slot with an unknown pairingId renders instead of throwing', () => {

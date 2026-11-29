@@ -356,10 +356,23 @@ textarea:focus-visible,
   border-radius: 10px;
   padding: 12px 14px;
   margin-bottom: 8px;
+  /* Both reserved so state can colour an edge without reflowing the column:
+     the 3px left rule for active/next, the 1px frame for locked. */
+  border: 1px solid transparent;
   border-left: 3px solid transparent;
 }
 
-.row[data-slot] {
+/* Finding 9: Home's and Edit week's rows are real buttons. Reset the UA
+   button chrome without touching the reserved borders above. */
+button.row,
+button.ew-open,
+button.ew-chev {
+  -webkit-appearance: none;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  width: 100%;
   cursor: pointer;
 }
 
@@ -369,6 +382,22 @@ textarea:focus-visible,
   gap: 10px;
   border-left-color: var(--accent);
   padding: 14px;
+}
+
+/* Finding 14: a row locked behind a live session elsewhere. Dimming it to
+   opacity .45 put its words at 4.0:1 and its number at 2.2:1, and read as
+   "accidentally greyed out" rather than "not now, and here is why" --
+   which the row itself now says. Disabled still has to be readable. */
+.row.locked {
+  background: var(--ground);
+  border-color: var(--border);
+  color: var(--muted);
+  cursor: default;
+}
+
+.row.locked .workout-num,
+.row.locked .row-pairing .word {
+  color: var(--muted);
 }
 
 .row-top {
@@ -383,18 +412,29 @@ textarea:focus-visible,
   gap: 12px;
 }
 
-.row-num {
+/* Finding 36: the workout number is one datum, so it has one class. It was
+   34px on Home's row, 22px on the week strip's card and 22px on Edit week
+   -- scale drift inside a single data type. The base is the dense size;
+   Home's list, where the number is the row's anchor, takes the modifier. */
+.workout-num {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: var(--fs-34);
+  font-size: var(--fs-22);
   color: var(--muted);
-  width: 40px;
-  flex: 0 0 40px;
+  width: 28px;
+  flex: 0 0 28px;
   line-height: 1;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
-.row.next .row-num {
+.workout-num--lg {
+  font-size: var(--fs-34);
+  width: 40px;
+  flex: 0 0 40px;
+}
+
+.row.next .workout-num {
   color: var(--text);
 }
 
@@ -1422,17 +1462,6 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.ew-num {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-22);
-  color: var(--muted);
-  width: 28px;
-  flex: 0 0 28px;
-  line-height: 1;
-  text-align: center;
 }
 
 .ew-pairing {

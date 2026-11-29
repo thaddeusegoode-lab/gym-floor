@@ -35,7 +35,7 @@ function ewRowHtml(item) {
 
   return h`<div class="ew-row" data-slot="${item.slotIndex}">
     <div class="ew-left">
-      <span class="ew-num">${String(item.n)}</span>
+      <span class="workout-num">${String(item.n)}</span>
       <span class="ew-pairing">${pairingLabel}</span>
     </div>
     <div class="ew-right">
