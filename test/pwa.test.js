@@ -146,3 +146,43 @@ test('warmUrls: every URL starts with ./assets/fig/', () => {
     assert.ok(url.startsWith('./assets/fig/'), `unexpected URL shape: ${url}`);
   }
 });
+
+// --- cacheable helper and guards on cache.put -----
+
+test('sw.js: cacheable helper exists and guards all cache.put calls', () => {
+  const sw = readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const lines = sw.split('\n');
+
+  // Assert cacheable function is defined
+  assert.ok(
+    sw.includes('function cacheable(response)'),
+    'expected sw.js to define function cacheable(response)'
+  );
+
+  // Count cache.put occurrences
+  const cacheableCount = sw.match(/function cacheable\(/g).length;
+  assert.equal(cacheableCount, 1, 'expected exactly one cacheable function definition');
+
+  const putOccurrences = sw.match(/cache\.put\(/g);
+  assert.ok(putOccurrences, 'expected at least one cache.put call');
+  assert.ok(putOccurrences.length >= 2, `expected at least 2 cache.put calls, found ${putOccurrences.length}`);
+
+  // For each cache.put occurrence, check that it's inside a cacheable guard
+  // by verifying that within the previous 3 lines, cacheable( appears
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes('cache.put(')) {
+      let found = false;
+      // Check previous 3 lines for cacheable guard
+      for (let j = Math.max(0, i - 3); j < i; j++) {
+        if (lines[j].includes('cacheable(')) {
+          found = true;
+          break;
+        }
+      }
+      assert.ok(
+        found,
+        `line ${i + 1} has cache.put( but no cacheable( guard in previous 3 lines: ${lines[i]}`
+      );
+    }
+  }
+});

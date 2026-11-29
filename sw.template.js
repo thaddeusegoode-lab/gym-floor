@@ -11,6 +11,10 @@ const VERSION = '__VERSION__';
 const CACHE_NAME = 'gym-floor-__VERSION__';
 const PRECACHE = __PRECACHE__;
 
+function cacheable(response) {
+  return !!response && response.ok && response.type === 'basic';
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
@@ -56,7 +60,9 @@ self.addEventListener('fetch', (event) => {
             return cached;
           }
           return fetch(request).then((response) => {
-            cache.put(request, response.clone());
+            if (cacheable(response)) {
+              cache.put(request, response.clone());
+            }
             return response;
           });
         })
@@ -72,7 +78,9 @@ self.addEventListener('fetch', (event) => {
     caches.open(CACHE_NAME).then((cache) =>
       fetch(request)
         .then((response) => {
-          cache.put(request, response.clone());
+          if (cacheable(response)) {
+            cache.put(request, response.clone());
+          }
           return response;
         })
         .catch(() =>
