@@ -3,12 +3,12 @@
 Updated: 2026-11-29
 
 ## Current state
-
-All 15 build tasks complete, plus a final-review fix wave (12 findings).
-293 tests passing. Deploy script ready, awaiting Henry's GitHub login and
-gym-floor repository creation.
+Released. Live at https://thaddeusegoode-lab.github.io/gym-floor/ (GitHub Pages,
+repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
+`scripts/deploy.sh`). 293 tests. Awaiting Henry's three phone checks.
 
 ## Done
+- 2026-11-29 Deployed to GitHub Pages; manifest, sw.js, figures, fonts all serve 200 (plan Task 16)
 
 - 2026-11-27 Task 1-3: scaffold, fonts, smoke test; percent and progression
   math; session engine and timers
@@ -25,13 +25,11 @@ gym-floor repository creation.
   drop rule
 
 ## Next up
-
-1. Henry runs `gh auth login`
-2. Create the gym-floor repository and enable GitHub Pages from the main
-   branch root
-3. Run `apps/workout/scripts/deploy.sh` from the Build Hub monorepo
-4. Henry performs the three phone checks: offline cold start; rest timer and
-   screen wake; superset resume
+1. Henry: install on iPhone (Safari → Share → Add to Home Screen), open once online.
+2. Phone check 1: airplane mode, cold open from the icon, Home renders.
+3. Phone check 2: start a session, check a set, lock the phone two minutes, unlock: rest reads 0:00.
+4. Phone check 3: mid-superset with 1A checked, swipe the app away, reopen: resumes on 1B with figure B.
+5. Record results here; fix anything that fails before starting the finance app.
 
 ## Decisions
 
