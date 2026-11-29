@@ -358,15 +358,21 @@ textarea:focus-visible,
 /* Finding 9: Home's and Edit week's rows are real buttons. Reset the UA
    button chrome without touching the reserved borders above. */
 button.row,
-button.ew-open,
-button.ew-chev {
+button.ew-open {
   -webkit-appearance: none;
   appearance: none;
   font: inherit;
   color: inherit;
   text-align: left;
-  width: 100%;
   cursor: pointer;
+}
+
+button.row {
+  width: 100%;
+}
+
+button.ew-open {
+  border: 0;
 }
 
 .row.next {
@@ -470,22 +476,6 @@ button.ew-chev {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.week-links {
-  margin-top: 10px;
-  font-size: var(--fs-14);
-}
-
-.week-links .link {
-  color: var(--muted);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.week-links .sep {
-  padding: 0 6px;
-  color: var(--muted);
 }
 
 .week-foot {
@@ -918,13 +908,25 @@ button.ew-chev {
    same 1:1 surface, same 16px radius, same place in the card. */
 .clock-well {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   width: 100%;
   aspect-ratio: 1 / 1;
   background: var(--surface);
   border-radius: 16px;
   margin-bottom: 10px;
+}
+
+/* "20:00" alone does not say whether it is elapsed or left. */
+.clock-well .clock-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-12);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .cardio-card .cardio-clock {

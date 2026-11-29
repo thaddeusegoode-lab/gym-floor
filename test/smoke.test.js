@@ -100,7 +100,7 @@ test('app.js registers a no-op touchstart listener so iOS honors :active styles'
   assert.ok(/addEventListener\(\s*'touchstart'/.test(app));
 });
 
-test('version.js and sw.js are both bumped to 1.0.1', () => {
-  assert.ok(src('src/version.js').includes('1.0.1'));
-  assert.ok(src('sw.js').includes('1.0.1'));
+test('version.js and sw.js are both bumped to 1.1.0', () => {
+  assert.ok(src('src/version.js').includes('1.1.0'));
+  assert.ok(src('sw.js').includes('1.1.0'));
 });

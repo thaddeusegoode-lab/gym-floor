@@ -121,7 +121,7 @@ export function renderCardio(state, card, { now }) {
   return h`<div class="cardio-card">
     <h1 class="card-name">Cardio</h1>
     <div class="card-tag">${String(CARDIO.minutes)} min &middot; ${capitalize(card.machine)}</div>
-    <div class="clock-well"><div class="cardio-clock">${format(remainingMs)}</div></div>
+    <div class="clock-well"><span class="clock-label">Remaining</span><div class="cardio-clock">${format(remainingMs)}</div></div>
     <div class="card-last">${lastCardioLine(state)}</div>
     <div class="machine-chips">${raw(chipsHtml(card))}</div>
     <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
