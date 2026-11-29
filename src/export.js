@@ -55,6 +55,31 @@ export function maxTrend(state, slug) {
   return points;
 }
 
+/**
+ * How to hand the export to the user, given what the browser can do.
+ *
+ * `a.download` is *defined* in iOS Safari, including a home-screen
+ * (standalone) app -- but a standalone app has no download manager, so the
+ * anchor click goes nowhere and Export looks broken. Share sheet first
+ * (that is the one route that reaches Files/AirDrop/Mail on iOS), then a
+ * copyable textarea, then the plain anchor download.
+ *
+ * @param {object} caps
+ * @param {boolean} caps.canShareFiles - navigator.canShare({ files: [...] })
+ * @param {boolean} caps.standalone - navigator.standalone === true
+ * @param {boolean} caps.hasDownload - 'download' in a created <a>
+ * @returns {'share' | 'textarea' | 'download'}
+ */
+export function exportStrategy({ canShareFiles, standalone, hasDownload }) {
+  if (canShareFiles) {
+    return 'share';
+  }
+  if (standalone || !hasDownload) {
+    return 'textarea';
+  }
+  return 'download';
+}
+
 function pad2(n) {
   return String(n).padStart(2, '0');
 }

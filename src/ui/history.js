@@ -11,7 +11,7 @@ import { h, raw, on } from './dom.js';
 import { LIFTS, CORE, CORE_POOL } from '../program.js';
 import { summaryFromSession } from '../session.js';
 import { format } from '../timer.js';
-import { serialize, parseImport, maxTrend, exportFilename } from '../export.js';
+import { serialize, parseImport, maxTrend, exportFilename, exportStrategy } from '../export.js';
 
 // ---------------------------------------------------------------------------
 // historyUi / setUiHistory: transient state lives in state.ui.history, not
@@ -327,6 +327,62 @@ export function renderHistory(state, params = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Export plumbing. Exported so the app shell's recovery screen can offer
+// the same Export JSON button without going through this screen.
+// ---------------------------------------------------------------------------
+function exportFile(text, filename) {
+  if (typeof File === 'undefined') {
+    return null;
+  }
+  try {
+    return new File([text], filename, { type: 'application/json' });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hands `text` to the user as `filename`: the iOS share sheet where files
+ * can be shared, else `onTextarea(text)` (a copyable textarea -- a
+ * home-screen app has no download manager, so an anchor click is a silent
+ * no-op there), else an anchor download.
+ *
+ * @param {string} text
+ * @param {string} filename
+ * @param {(text: string) => void} onTextarea
+ */
+export function runExport(text, filename, onTextarea) {
+  const file = exportFile(text, filename);
+  const strategy = exportStrategy({
+    canShareFiles: Boolean(
+      file && navigator.canShare && navigator.canShare({ files: [file] })
+    ),
+    standalone: navigator.standalone === true,
+    hasDownload: document.createElement('a').download !== undefined,
+  });
+
+  if (strategy === 'share') {
+    navigator.share({ files: [file], title: 'Gym Floor export' }).catch(() => {});
+    return;
+  }
+
+  if (strategy === 'textarea') {
+    onTextarea(text);
+    return;
+  }
+
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
 // Bind
 // ---------------------------------------------------------------------------
 
@@ -354,23 +410,9 @@ export function bindHistory(root, store, nav) {
   });
 
   on(root, '[data-export]', 'click', () => {
-    const text = serialize(store.get());
-    const probe = document.createElement('a');
-
-    if (probe.download === undefined) {
+    runExport(serialize(store.get()), exportFilename(new Date()), (text) => {
       store.set((s) => setUiHistory(s, { exportText: text }));
-      return;
-    }
-
-    const blob = new Blob([text], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = exportFilename(new Date());
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    });
   });
 
   on(root, '[data-import-pick]', 'click', () => {

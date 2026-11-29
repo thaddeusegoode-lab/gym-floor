@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../src/schema.js';
-import { serialize, parseImport, maxTrend, exportFilename } from '../src/export.js';
+import {
+  serialize,
+  parseImport,
+  maxTrend,
+  exportFilename,
+  exportStrategy,
+} from '../src/export.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -104,4 +110,38 @@ test('maxTrend: a session whose only set for the slug is skipped contributes no 
 
 test('exportFilename: local date, zero-padded, gym-floor-YYYY-MM-DD.json', () => {
   assert.equal(exportFilename(new Date(2026, 10, 30)), 'gym-floor-2026-11-30.json');
+});
+
+// ---------------------------------------------------------------------------
+// exportStrategy: iOS home-screen apps have no download manager, so
+// `a.download` being defined is not enough -- Export was a silent no-op
+// there. Share sheet first, then the copyable textarea, then the anchor.
+// ---------------------------------------------------------------------------
+
+test('exportStrategy: file sharing available wins, even in standalone', () => {
+  assert.equal(
+    exportStrategy({ canShareFiles: true, standalone: true, hasDownload: true }),
+    'share'
+  );
+});
+
+test('exportStrategy: iOS standalone with no file sharing falls back to the textarea', () => {
+  assert.equal(
+    exportStrategy({ canShareFiles: false, standalone: true, hasDownload: true }),
+    'textarea'
+  );
+});
+
+test('exportStrategy: a normal browser tab downloads', () => {
+  assert.equal(
+    exportStrategy({ canShareFiles: false, standalone: false, hasDownload: true }),
+    'download'
+  );
+});
+
+test('exportStrategy: no download support at all still gets the textarea', () => {
+  assert.equal(
+    exportStrategy({ canShareFiles: false, standalone: false, hasDownload: false }),
+    'textarea'
+  );
 });
