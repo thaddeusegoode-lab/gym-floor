@@ -483,6 +483,46 @@ export function reconcileLive(state, now) {
 }
 
 /**
+ * Recomputes `prescribedWeight`/`weight` for every unchecked row of the
+ * given lift across the live session's lift/superset cards, using the
+ * lift's current resolved max and adjust (e.g. right after a maxes-screen
+ * `setMax`). Checked rows are left untouched -- they already happened at
+ * the old weight. No-op (returns `state` unchanged) if there is no live
+ * session.
+ *
+ * @param {object} state
+ * @param {string} slug
+ * @returns {object} new state
+ */
+export function recomputeRows(state, slug) {
+  if (!state.live) {
+    return state;
+  }
+  const lift = LIFTS[slug];
+  const { max } = resolveMax(state, slug);
+  const adjust = state.adjusts[slug] || 0;
+
+  const cards = state.live.cards.map((card) => {
+    if (card.type !== 'lift' && card.type !== 'superset') {
+      return card;
+    }
+    if (!card.exerciseIds.includes(slug)) {
+      return card;
+    }
+    const rows = card.rows.map((row) => {
+      if (row.exerciseId !== slug || row.checked) {
+        return row;
+      }
+      const weight = workingWeight({ max, reps: row.prescribedReps, step: lift.step, adjust });
+      return { ...row, prescribedWeight: weight, weight };
+    });
+    return { ...card, rows };
+  });
+
+  return { ...state, live: { ...state.live, cards } };
+}
+
+/**
  * The most recent logged sets for a lift, in setIndex order, from the most
  * recent session that contains it. `[]` if the lift has never been logged.
  */

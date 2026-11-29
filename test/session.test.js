@@ -4,6 +4,7 @@ import { PAIRINGS, LIFTS, CORE_POOL, CARDIO } from '../src/program.js';
 import { workingWeight } from '../src/percent.js';
 import { weekKey } from '../src/week.js';
 import { defaultState } from '../src/schema.js';
+import { setMax } from '../src/maxes.js';
 import {
   buildCards,
   startSession,
@@ -23,6 +24,7 @@ import {
   finishCardio,
   completeSession,
   setCardioMachine,
+  recomputeRows,
 } from '../src/session.js';
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -575,6 +577,42 @@ test('setCardioMachine: only CARDIO.machines values are accepted', () => {
 test('completeSession: returns state unchanged if there is no live session', () => {
   const state = defaultState();
   const result = completeSession(state, NOW);
+  assert.equal(result, state);
+});
+
+// ---------------------------------------------------------------------------
+// recomputeRows
+// ---------------------------------------------------------------------------
+
+test('recomputeRows: checked rows keep their old weight; unchecked rows for the slug read the new max', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  const benchCardIndex = 0;
+  state = checkRow(state, benchCardIndex, 0, NOW);
+  const oldWeight = state.live.cards[benchCardIndex].rows[0].weight;
+
+  state = setMax(state, 'barbell-bench-press', 225);
+  state = recomputeRows(state, 'barbell-bench-press');
+
+  const rows = state.live.cards[benchCardIndex].rows;
+  assert.equal(rows[0].checked, true);
+  assert.equal(rows[0].weight, oldWeight);
+
+  const expected = workingWeight({
+    max: 225,
+    reps: rows[1].prescribedReps,
+    step: LIFTS['barbell-bench-press'].step,
+    adjust: state.adjusts['barbell-bench-press'] || 0,
+  });
+  for (let i = 1; i < rows.length; i++) {
+    assert.equal(rows[i].checked, false);
+    assert.equal(rows[i].weight, expected);
+    assert.equal(rows[i].prescribedWeight, expected);
+  }
+});
+
+test('recomputeRows: returns state unchanged if there is no live session', () => {
+  const state = defaultState();
+  const result = recomputeRows(state, 'barbell-bench-press');
   assert.equal(result, state);
 });
 

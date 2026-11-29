@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultState } from '../src/schema.js';
+import { ensureWeek, orderedWeek } from '../src/week.js';
+import { LIFTS } from '../src/program.js';
+import { workingWeight, PCT } from '../src/percent.js';
+import { setMax } from '../src/maxes.js';
+import { renderMaxes, liftsInWeek } from '../src/ui/maxes.js';
+import { renderSheet, bindSheet } from '../src/ui/sheet.js';
+
+// Anchored to Nov 27 2026 (week 2026-W48), matching the other ui-*.test.js
+// files' convention. DEFAULT_WEEK's pairingIds (and so every pairing's
+// sets/reps) do not depend on the date -- only week.key does.
+function buildState() {
+  let state = defaultState();
+  state = ensureWeek(state, new Date(2026, 10, 27));
+  return state;
+}
+
+// Replicates the production "first pairing in the current week containing
+// this lift" lookup independently, so the preview assertion below is
+// computed from real program data rather than a hardcoded number.
+function benchPrescriptionInWeek(state) {
+  const rows = orderedWeek(state.week.slots);
+  for (const row of rows) {
+    const entry = row.pairing.lifts.find((l) => l.exerciseId === 'barbell-bench-press');
+    if (entry) return entry;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// renderMaxes: list
+// ---------------------------------------------------------------------------
+
+test('renderMaxes: lists every lift grouped under uppercase group labels', () => {
+  const html = renderMaxes(buildState(), {});
+
+  for (const group of ['CHEST', 'BACK', 'SHOULDERS', 'QUADS', 'HAMSTRINGS', 'GLUTES', 'CALVES', 'BICEPS', 'TRICEPS', 'CORE']) {
+    assert.ok(html.includes(group), `expected group label ${group}`);
+  }
+  for (const lift of Object.values(LIFTS)) {
+    assert.ok(html.includes(lift.name), `expected lift name ${lift.name}`);
+  }
+});
+
+function sliceRow(html, slug) {
+  const start = html.indexOf(`data-open="${slug}"`);
+  const next = html.indexOf('data-open="', start + 1);
+  return html.slice(start, next === -1 ? html.length : next);
+}
+
+test('renderMaxes: bench shows 205 lb and "set by you"', () => {
+  const html = renderMaxes(buildState(), {});
+  const row = sliceRow(html, 'barbell-bench-press');
+
+  assert.ok(row.includes('205 lb'));
+  assert.ok(row.includes('set by you'));
+});
+
+test('renderMaxes: an unset lift shows "estimated · tap to set"', () => {
+  const html = renderMaxes(buildState(), {});
+  assert.ok(html.includes('estimated &middot; tap to set'));
+});
+
+test('renderMaxes: a nudge/− + controls exist per row', () => {
+  const html = renderMaxes(buildState(), {});
+  assert.ok(html.includes('data-nudge="barbell-bench-press" data-dir="-1"'));
+  assert.ok(html.includes('data-nudge="barbell-bench-press" data-dir="1"'));
+});
+
+test('renderMaxes: shows "+10 earned" when adjusts[slug] === 10', () => {
+  let state = buildState();
+  state = { ...state, adjusts: { ...state.adjusts, 'dumbbell-row': 10 } };
+  const html = renderMaxes(state, {});
+  assert.ok(html.includes('+10 earned'));
+});
+
+test('renderMaxes: after setMax, the earned tag is gone and the new max is shown', () => {
+  let state = buildState();
+  state = { ...state, adjusts: { ...state.adjusts, 'dumbbell-row': 12 } };
+  assert.ok(renderMaxes(state, {}).includes('+12 earned'));
+
+  state = setMax(state, 'dumbbell-row', 70);
+  const html = renderMaxes(state, {});
+  assert.ok(!html.includes('+12 earned'));
+  assert.equal(state.adjusts['dumbbell-row'], undefined);
+  assert.ok(sliceRow(html, 'dumbbell-row').includes('70 lb'));
+});
+
+// ---------------------------------------------------------------------------
+// renderMaxes: max sheet (state.ui.maxes.sheet, not params)
+// ---------------------------------------------------------------------------
+
+test('renderMaxes: an open sheet shows the mode toggle and a preview matching real program numbers', () => {
+  const state = { ...buildState(), ui: { maxes: { sheet: 'barbell-bench-press', mode: 'one', value: 205, reps: 5, weight: 180 } } };
+  const html = renderMaxes(state, {});
+
+  assert.ok(html.includes('One rep max'));
+  assert.ok(html.includes('Rep max'));
+
+  const entry = benchPrescriptionInWeek(state);
+  const step = LIFTS['barbell-bench-press'].step;
+  const w = workingWeight({ max: 205, reps: entry.reps, step, adjust: 0 });
+  const pct = Math.round(PCT[entry.reps] * 100);
+  const expectedPreview = `Today: ${entry.sets} × ${entry.reps} at ${w} lb (${pct}%)`;
+
+  assert.ok(html.includes(expectedPreview), `expected preview "${expectedPreview}"`);
+});
+
+test('renderMaxes: an open sheet for an unset lift still renders (no throw) and shows Save/Cancel', () => {
+  const state = { ...buildState(), ui: { maxes: { sheet: 'dumbbell-row', mode: 'rep', value: 70, reps: 8, weight: 55 } } };
+  const html = renderMaxes(state, {});
+
+  assert.ok(html.includes('data-save'));
+  assert.ok(html.includes('data-cancel'));
+  assert.ok(html.includes('Save'));
+  assert.ok(html.includes('Cancel'));
+});
+
+// ---------------------------------------------------------------------------
+// renderMaxes: redo setup (state.ui.maxes.setup, not params)
+// ---------------------------------------------------------------------------
+
+test('renderMaxes: redo setup step 0 shows "Setup · 1 of N" with N from liftsInWeek, Next, and Skip', () => {
+  const base = buildState();
+  const n = liftsInWeek(base).length;
+  const state = { ...base, ui: { maxes: { setup: 0, mode: 'one', value: 150, reps: 5, weight: 130 } } };
+  const html = renderMaxes(state, {});
+
+  assert.ok(html.includes(`Setup &middot; 1 of ${n}`));
+  assert.ok(html.includes('Next'));
+  assert.ok(html.includes('Skip, estimate for me'));
+});
+
+test('renderMaxes: redo setup past the last lift shows the done screen', () => {
+  const base = buildState();
+  const n = liftsInWeek(base).length;
+  const state = { ...base, ui: { maxes: { setup: n, mode: 'one', value: 0, reps: 5, weight: 0 } } };
+  const html = renderMaxes(state, {});
+
+  assert.ok(html.includes('Done. Your weights are set.'));
+  assert.ok(html.includes('Back to maxes'));
+});
+
+// ---------------------------------------------------------------------------
+// liftsInWeek
+// ---------------------------------------------------------------------------
+
+test('liftsInWeek: no duplicates, includes barbell-bench-press', () => {
+  const slugs = liftsInWeek(buildState());
+  assert.equal(new Set(slugs).size, slugs.length);
+  assert.ok(slugs.includes('barbell-bench-press'));
+});
+
+test('liftsInWeek: every slug is a real lift, order matches orderedWeek first-seen', () => {
+  const state = buildState();
+  const slugs = liftsInWeek(state);
+  for (const slug of slugs) {
+    assert.ok(LIFTS[slug], `${slug} should be a key in LIFTS`);
+  }
+  // First pairing in orderedWeek is back-biceps, whose first lift is
+  // barbell-row -- it should come first.
+  assert.equal(slugs[0], 'barbell-row');
+});
+
+// ---------------------------------------------------------------------------
+// sheet.js (shared component)
+// ---------------------------------------------------------------------------
+
+test('renderSheet: backdrop + sheet markup with handle, title, body', () => {
+  const html = renderSheet({ title: 'Barbell Bench Press', body: '<p>hi</p>' });
+  assert.ok(html.includes('data-sheet-close'));
+  assert.ok(html.includes('class="sheet"'));
+  assert.ok(html.includes('class="handle"'));
+  assert.ok(html.includes('<h3>Barbell Bench Press</h3>'));
+  assert.ok(html.includes('<p>hi</p>'));
+});
+
+test('bindSheet: clicking the backdrop (matching [data-sheet-close]) calls onClose', () => {
+  let closed = false;
+  const listeners = [];
+  const fakeEl = { closest: (sel) => (sel === '[data-sheet-close]' ? fakeEl : null) };
+  const root = {
+    addEventListener(ev, fn) {
+      listeners.push([ev, fn]);
+    },
+    removeEventListener() {},
+    contains(el) {
+      return el === fakeEl;
+    },
+  };
+
+  bindSheet(root, { onClose: () => (closed = true) });
+  const [, handler] = listeners[0];
+  handler({ target: fakeEl });
+
+  assert.equal(closed, true);
+});

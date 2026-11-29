@@ -4,6 +4,7 @@ import { reconcileLive, startSession } from '../session.js';
 import { createStore } from '../store.js';
 import { renderHome, bindHome } from './home.js';
 import { renderSession, bindSession } from './session.js';
+import { renderMaxes, bindMaxes } from './maxes.js';
 import { offAll } from './dom.js';
 import { acquire, release } from './wakelock.js';
 
@@ -14,6 +15,7 @@ import { acquire, release } from './wakelock.js';
 const SCREENS = {
   home: { render: renderHome, bind: bindHome },
   session: { render: renderSession, bind: bindSession },
+  maxes: { render: renderMaxes, bind: bindMaxes },
 };
 
 function screenFromHash() {
