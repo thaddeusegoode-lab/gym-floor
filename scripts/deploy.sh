@@ -31,7 +31,7 @@ REMOTE="${1:-https://github.com/thaddeusegoode-lab/gym-floor.git}"
 git subtree split --prefix apps/workout -b gym-floor-deploy
 
 # Step 5: Force-push to the target repository's main branch
-git push --force "$REMOTE" gym-floor-deploy:main
+git -c http.postBuffer=524288000 push --force "$REMOTE" gym-floor-deploy:main
 
 # Step 6: Clean up the temporary branch
 git branch -D gym-floor-deploy
