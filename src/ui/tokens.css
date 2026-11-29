@@ -1,6 +1,12 @@
 /* Design tokens: colors, type scale, fonts. Dark only -- Gym Floor has no
    light theme. */
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 :root {
   --ground: #0E1217;
   --surface: #161C24;
@@ -51,10 +57,6 @@
   font-style: normal;
   font-display: swap;
   src: url(../../assets/fonts/barlow-500.woff2) format('woff2');
-}
-
-* {
-  box-sizing: border-box;
 }
 
 html, body {

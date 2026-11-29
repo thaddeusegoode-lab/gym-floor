@@ -72,10 +72,30 @@ export function h(strings, ...values) {
  * @param {(event: Event, matched: Element) => void} handler
  */
 export function on(root, selector, event, handler) {
-  root.addEventListener(event, (evt) => {
+  const wrapped = (evt) => {
     const target = evt.target && evt.target.closest ? evt.target.closest(selector) : null;
     if (target && root.contains(target)) {
       handler(evt, target);
     }
-  });
+  };
+  root.addEventListener(event, wrapped);
+  if (!root.__listeners) {
+    root.__listeners = [];
+  }
+  root.__listeners.push([event, wrapped]);
+}
+
+/**
+ * Removes every listener `on()` has registered on `root` and clears the
+ * record, so the next `bind*(root, ...)` call starts from zero listeners
+ * instead of stacking a duplicate set on top of the old ones.
+ *
+ * @param {Element} root
+ */
+export function offAll(root) {
+  const listeners = root.__listeners || [];
+  for (const [event, wrapped] of listeners) {
+    root.removeEventListener(event, wrapped);
+  }
+  root.__listeners = [];
 }
