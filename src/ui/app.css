@@ -13,6 +13,164 @@
   display: none !important;
 }
 
+/* ---------- Tap feedback ----------
+   Every tappable control gets an instant, consistent press response:
+   no browser tap-highlight flash, no accidental text selection/callout,
+   and a quick scale-down on `:active`. iOS Safari only honors `:active`
+   once some touch listener exists on the page -- app.js's boot()
+   registers a no-op `touchstart` for exactly that. */
+button,
+.row,
+.tile,
+.chip,
+.tab,
+.hist-row,
+.ew-row,
+[data-slot] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 120ms ease, opacity 120ms ease, background-color 120ms ease;
+}
+
+button:active,
+.row:active,
+.tile:active,
+.chip:active,
+.tab:active,
+.hist-row:active,
+.ew-row:active,
+[data-slot]:active {
+  transform: scale(0.97);
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+  filter: brightness(1.12);
+}
+
+/* Screen-entrance animation: app.js wraps whatever a screen renders in
+   this element, adding `enter` only on an actual navigation (not a
+   same-screen re-render from a state change), so it plays once per
+   entry instead of on every tap. */
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.screen-enter.enter {
+  animation: screen-in 180ms ease;
+}
+
+/* ---------- Bottom tab bar (every screen but session) ---------- */
+
+.tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  background: var(--surface);
+  border-top: 1px solid #262E3A;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 8px 0 6px;
+}
+
+.tab-icon svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  transition: transform 120ms ease;
+}
+
+.tab-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-12);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tab.on {
+  color: var(--accent);
+}
+
+.tab.on .tab-icon svg {
+  transform: scale(1.1);
+}
+
+/* Leaves room for the fixed tab bar so nothing renders underneath it;
+   toggled on #app itself (not per-screen) by app.js. */
+#app.has-tabs {
+  padding-bottom: 80px;
+}
+
+/* ---------- Shared top bar (back control + optional center label) ----------
+   Used by the session screen ("‹ Week"), the Maxes redo-setup flow
+   ("‹ Maxes"), and History's sub-modes ("‹ History"). Sits as its own
+   block above whatever screen/card markup follows it, matching that
+   content's width so the two read as one column. */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  background: var(--surface);
+  padding: calc(6px + env(safe-area-inset-top)) 18px 6px;
+}
+
+.topbar-center {
+  flex: 1;
+  text-align: center;
+  font-size: var(--fs-12);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -372,6 +530,39 @@
   opacity: 0.6;
 }
 
+/* Checking a row within the last 800ms (lift.js) flashes its background
+   from a faint green back to normal, and pops the check circle -- a
+   re-render past that window (or of a row checked long ago) renders
+   neither class, so the animation never replays on an unrelated tap. */
+@keyframes row-flash {
+  0% {
+    background-color: rgba(61, 190, 122, 0.25);
+  }
+  100% {
+    background-color: var(--surface);
+  }
+}
+
+.lift-card .row.flash {
+  animation: row-flash 500ms ease-out;
+}
+
+@keyframes check-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.lift-card .check.pop {
+  animation: check-pop 260ms ease-out;
+}
+
 .lift-card .set-label {
   font-size: var(--fs-14);
   color: var(--muted);
@@ -444,6 +635,7 @@
   top: 0;
   bottom: 0;
   background: rgba(242, 179, 61, 0.25);
+  transition: width 1s linear;
 }
 
 .lift-card .rest span {
@@ -964,6 +1156,48 @@
   .backdrop {
     transition: none;
   }
+
+  /* Disables check-pop and screen-in (both are motion: scale/translate)
+     and every :active press-scale/icon-scale; row-flash and the plain
+     background-color/opacity tap feedback stay, since those carry no
+     motion. */
+  button,
+  .row,
+  .tile,
+  .chip,
+  .tab,
+  .hist-row,
+  .ew-row,
+  [data-slot],
+  .btn-primary {
+    transition: background-color 120ms ease, opacity 120ms ease;
+  }
+
+  button:active,
+  .row:active,
+  .tile:active,
+  .chip:active,
+  .tab:active,
+  .hist-row:active,
+  .ew-row:active,
+  [data-slot]:active,
+  .btn-primary:active {
+    transform: none;
+    filter: none;
+  }
+
+  .tab-icon svg {
+    transition: none;
+  }
+
+  .tab.on .tab-icon svg {
+    transform: none;
+  }
+
+  .lift-card .check.pop,
+  .screen-enter.enter {
+    animation: none;
+  }
 }
 
 .sheet .handle {
@@ -1264,19 +1498,6 @@
 }
 
 /* -- Session detail -- */
-
-.hist-back {
-  display: inline-block;
-  min-height: 44px;
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  text-decoration: underline;
-  font-size: var(--fs-14);
-  cursor: pointer;
-  padding: 0;
-  margin-bottom: 8px;
-}
 
 .hist-groups {
   margin-top: 12px;

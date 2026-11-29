@@ -67,6 +67,16 @@ function coreCardsFor(state) {
   return state.live.cards.filter((c) => c.type === 'core');
 }
 
+// ---------------------------------------------------------------------------
+// Progress strip: "Cardio · n of total". Exported so session.js's top bar
+// can render it (it no longer lives inside the card itself).
+// ---------------------------------------------------------------------------
+export function cardioStrip(state, card) {
+  const cardIndex = state.live.cards.indexOf(card);
+  const total = state.live.cards.length;
+  return `Cardio · ${cardIndex + 1} of ${total}`;
+}
+
 function thenCoreHtml(state) {
   const coreCards = coreCardsFor(state);
   const names = coreCards.map((c) => c.exerciseIds.map((id) => CORE[id].name).join(', '));
@@ -85,10 +95,6 @@ function thenCoreHtml(state) {
  * @returns {string}
  */
 export function renderCardio(state, card, { now }) {
-  const cardIndex = state.live.cards.indexOf(card);
-  const total = state.live.cards.length;
-  const strip = `Cardio · ${cardIndex + 1} of ${total}`;
-
   const remainingMs = remainingMsFor(card, now);
   const running = card.cardioStartedAt !== null;
   const primaryLabel = running ? 'Pause' : 'Start';
@@ -99,7 +105,6 @@ export function renderCardio(state, card, { now }) {
   const doneHtml = h`<button type="button" class="btn-primary" data-done${raw(hiddenAttr)}>Done</button>`;
 
   return h`<div class="cardio-card">
-    <div class="progress-strip">${strip}</div>
     <h2 class="cardio-head">Cardio &middot; ${String(CARDIO.minutes)} min</h2>
     <div class="machine-chips">${raw(chipsHtml(card))}</div>
     <div class="cardio-clock">${format(remainingMs)}</div>

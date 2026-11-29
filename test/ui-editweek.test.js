@@ -103,6 +103,16 @@ test('renderEditWeek: after setPairing(state, 6, "chest-shoulders"), row 7 shows
 // Escaping: a pairing name is spliced through `h`, not `raw`.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// The Week tab (bottom tab bar, app.js) replaces this link.
+// ---------------------------------------------------------------------------
+
+test('renderEditWeek: no "Back to this week" link', () => {
+  const html = renderEditWeek(buildState(), {});
+  assert.ok(!html.includes('Back to this week'));
+  assert.ok(!html.includes('week-links'));
+});
+
 test('renderEditWeek: a pairing group name is HTML-escaped (goes through h, not raw)', () => {
   const state = buildState();
   const target = PAIRINGS.find((p) => p.id === state.week.slots[0].pairingId);

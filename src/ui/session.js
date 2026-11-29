@@ -2,17 +2,33 @@
 // superset/core, or cardio), or to the Done screen once the session is
 // past its last card / was just finished.
 
-import { h, on } from './dom.js';
+import { h, raw, on } from './dom.js';
 import { completeSession, summaryFromLive, summaryFromSession } from '../session.js';
-import { renderLiftCard, bindLiftCard } from './lift.js';
-import { renderCardio, bindCardio } from './cardio.js';
+import { renderLiftCard, bindLiftCard, progressStrip } from './lift.js';
+import { renderCardio, bindCardio, cardioStrip } from './cardio.js';
 import { renderDone } from './done.js';
 
+// ---------------------------------------------------------------------------
+// Top bar: a quiet "‹ Week" back control (the live session stays in
+// state.live, so Home shows Resume) plus, for a live card, the progress
+// strip text that used to sit inside the card itself (lift.js/cardio.js).
+// The Done screen gets the same bar with no center text.
+// ---------------------------------------------------------------------------
+function topbarHtml(center) {
+  const centerHtml = center ? h`<div class="topbar-center">${center}</div>` : '';
+  return h`<div class="topbar">
+    <button type="button" class="back-btn" data-nav="home">&lsaquo; Week</button>
+    ${raw(centerHtml)}
+  </div>`;
+}
+
 /**
- * Renders the session screen: the current card (lift/superset/core via
- * `renderLiftCard`, cardio via `renderCardio`), the Done screen once
- * `cardIndex` is past the last card or a session was just finished, or a
- * "no session running" fallback.
+ * Renders the session screen: a top bar ("‹ Week" back control, plus the
+ * current card's progress strip) above the current card (lift/superset/
+ * core via `renderLiftCard`, cardio via `renderCardio`), the Done screen
+ * once `cardIndex` is past the last card or a session was just finished,
+ * or a "no session running" fallback (no top bar -- that path already has
+ * its own "Back to home" button and nothing live to navigate away from).
  *
  * @param {object} state
  * @param {object} [params]
@@ -24,20 +40,20 @@ export function renderSession(state, params = {}) {
   if (live && live.cardIndex < live.cards.length) {
     const card = live.cards[live.cardIndex];
     if (card.type === 'cardio') {
-      return renderCardio(state, card, { now: Date.now() });
+      return topbarHtml(cardioStrip(state, card)) + renderCardio(state, card, { now: Date.now() });
     }
-    return renderLiftCard(state, card, { now: Date.now() });
+    return topbarHtml(progressStrip(state, card)) + renderLiftCard(state, card, { now: Date.now() });
   }
 
   if (live && live.cardIndex >= live.cards.length) {
-    return renderDone(summaryFromLive(live, Date.now()));
+    return topbarHtml(null) + renderDone(summaryFromLive(live, Date.now()));
   }
 
   const justFinishedId = state.ui && state.ui.justFinishedId;
   if (justFinishedId) {
     const session = state.sessions.find((s) => s.id === justFinishedId);
     if (session) {
-      return renderDone(summaryFromSession(session));
+      return topbarHtml(null) + renderDone(summaryFromSession(session));
     }
   }
 
@@ -48,18 +64,24 @@ export function renderSession(state, params = {}) {
 }
 
 /**
- * Wires up the session screen. If the live session is past its last
- * card, completes it (finishSession + applyProgression) in one
- * idempotent store update -- that update's own re-render + rebind takes
- * over from here. Otherwise delegates to `bindCardio` or `bindLiftCard`
- * for the current card, or wires the Done / empty screen's "Back to
- * home" button.
+ * Wires up the session screen. Binds the top bar's "‹ Week" control
+ * unconditionally (it is a no-op delegated listener when the bar is not
+ * in the markup, e.g. the "no session running" fallback). If the live
+ * session is past its last card, completes it (finishSession +
+ * applyProgression) in one idempotent store update -- that update's own
+ * re-render + rebind takes over from here. Otherwise delegates to
+ * `bindCardio` or `bindLiftCard` for the current card, or wires the Done
+ * / empty screen's "Back to home" button.
  *
  * @param {Element} root
  * @param {object} store
  * @param {object} nav
  */
 export function bindSession(root, store, nav) {
+  on(root, '[data-nav]', 'click', (evt, el) => {
+    nav.go(el.dataset.nav);
+  });
+
   const state = store.get();
 
   if (state.live && state.live.cardIndex >= state.live.cards.length) {

@@ -244,6 +244,7 @@ function renderSetup(state, maxesUi) {
   const preview = previewLine(state, slug, candidate);
 
   return h`<div class="screen-maxes">
+    <div class="topbar"><button type="button" class="back-btn" data-setup-exit>&lsaquo; Maxes</button></div>
     <div class="setup-flow">
       <div class="progress-strip">Setup &middot; ${i + 1} of ${slugs.length}</div>
       <h2 class="ex-name">${lift.name}</h2>
@@ -382,6 +383,10 @@ export function bindMaxes(root, store, nav) {
     const slug = el.dataset.nudge;
     const dir = Number(el.dataset.dir);
     store.set((s) => nudgeAction(s, slug, dir));
+  });
+
+  on(root, '[data-setup-exit]', 'click', () => {
+    store.set((s) => setUiMaxes(s, { setup: null }));
   });
 
   on(root, '[data-setup]', 'click', () => {

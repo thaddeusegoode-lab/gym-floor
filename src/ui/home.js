@@ -71,9 +71,6 @@ export function renderHome(state, params = {}) {
         <div class="label">EXTRA &middot; when you have the day</div>
         ${raw(extraHtml)}
       </div>
-      <div class="week-links">
-        <span class="link" data-nav="editweek">Edit week</span><span class="sep">&middot;</span><span class="link" data-nav="maxes">Maxes</span><span class="sep">&middot;</span><span class="link" data-nav="history">History</span>
-      </div>
       <div class="week-foot muted">Week resets Monday.</div>
     </div>
   `;
@@ -81,8 +78,9 @@ export function renderHome(state, params = {}) {
 
 /**
  * Wires up Home's interactions: tapping a not-done row (or its Start/Resume
- * button) starts/resumes that slot's session and navigates to it; tapping
- * a nav link navigates to that screen.
+ * button) starts/resumes that slot's session and navigates to it. The
+ * Maxes/History/Edit week links used to live here too -- the bottom tab
+ * bar (tabs.js, bound by app.js) replaces them.
  *
  * @param {Element} root
  * @param {object} store
@@ -93,9 +91,5 @@ export function bindHome(root, store, nav) {
     const slotIndex = Number(el.dataset.slot);
     store.set((s) => startSession(s, slotIndex, Date.now()));
     nav.go('session');
-  });
-
-  on(root, '[data-nav]', 'click', (evt, el) => {
-    nav.go(el.dataset.nav);
   });
 }

@@ -140,6 +140,7 @@ test('renderMaxes: redo setup step 0 shows "Setup · 1 of N" with N from liftsIn
   assert.ok(html.includes(`Setup &middot; 1 of ${n}`));
   assert.ok(html.includes('Next'));
   assert.ok(html.includes('Skip, estimate for me'));
+  assert.ok(html.includes('data-setup-exit'), 'expected a "‹ Maxes" exit control in the redo-setup flow');
 });
 
 test('renderMaxes: redo setup past the last lift shows the done screen', () => {

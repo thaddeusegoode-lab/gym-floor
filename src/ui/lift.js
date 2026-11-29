@@ -38,9 +38,11 @@ function exerciseInfo(slug) {
 // ---------------------------------------------------------------------------
 // Progress strip: "<Group A> + <Group B> · n of total" (lift), with
 // " · Superset" appended for supersets; core cards show "Core" instead of
-// the pairing's groups but keep the count.
+// the pairing's groups but keep the count. Exported so session.js's top
+// bar can render it (it no longer lives inside the card itself).
 // ---------------------------------------------------------------------------
-function progressStrip(state, card, cardIndex) {
+export function progressStrip(state, card) {
+  const cardIndex = state.live.cards.indexOf(card);
   const total = state.live.cards.length;
   const n = `${cardIndex + 1} of ${total}`;
 
@@ -210,10 +212,25 @@ export function patchRest(root, card, now) {
   });
 }
 
+// A row checked within the last 800ms gets the check-pop/row-flash
+// animation classes; past that window (including a later re-render of the
+// same row) it renders plain, so neither animation replays on every tap
+// elsewhere on the screen.
+const POP_WINDOW_MS = 800;
+
+function recentlyChecked(row, now) {
+  return Boolean(row.checked && row.checkedAt && now - row.checkedAt < POP_WINDOW_MS);
+}
+
 function rowHtml(card, row, rowIndex, now, state, cardIndex) {
+  const justChecked = recentlyChecked(row, now);
+
   const classes = ['row'];
   if (row.checked) classes.push('checked');
   if (rowIndex === activeRow(card)) classes.push('active');
+  if (justChecked) classes.push('flash');
+
+  const checkClasses = justChecked ? 'check pop' : 'check';
 
   const label = card.type === 'superset' ? row.label : `Set ${row.label}`;
 
@@ -227,7 +244,7 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
   return h`<div class="${raw(classes.join(' '))}" data-row="${rowIndex}">
     <span class="set-label">${label}</span>
     <button type="button" class="chip" data-nudge="${rowIndex}">${chipText(row)}</button>
-    <button type="button" class="check" data-check="${rowIndex}">✓</button>
+    <button type="button" class="${raw(checkClasses)}" data-check="${rowIndex}">✓</button>
   </div>${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}${raw(rowMs > 0 ? restHtml(rowMs, rowIndex) : '')}`;
 }
 
@@ -242,7 +259,6 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
  */
 export function renderLiftCard(state, card, { now }) {
   const cardIndex = state.live.cards.indexOf(card);
-  const strip = progressStrip(state, card, cardIndex);
   const header = headerHtml(card);
 
   const { exerciseId: activeExerciseId, row: activeExRow } = activeExerciseAndRow(card);
@@ -257,7 +273,6 @@ export function renderLiftCard(state, card, { now }) {
   const primaryLabel = activeRow(card) !== null ? 'Done set' : 'Next exercise';
 
   return h`<div class="lift-card">
-    <div class="progress-strip">${strip}</div>
     ${raw(header)}
     ${raw(figure)}
     <div class="last-time">${lastLine}</div>

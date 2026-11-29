@@ -54,11 +54,11 @@ test('renderHome: exactly one Start button, inside the fourth row', () => {
   assert.ok(fourthRowHtml.includes('Start'));
 });
 
-test('renderHome: shows Edit week, Maxes, History links', () => {
+test('renderHome: no more muted Edit week / Maxes / History links -- the bottom tab bar replaces them -- but Week resets Monday. stays', () => {
   const html = renderHome(buildState());
-  assert.ok(html.includes('Edit week'));
-  assert.ok(html.includes('Maxes'));
-  assert.ok(html.includes('History'));
+  assert.ok(!html.includes('week-links'));
+  assert.ok(!html.includes('Edit week'));
+  assert.ok(html.includes('Week resets Monday.'));
 });
 
 test('renderHome: with a live session, shows Resume and not Start', () => {

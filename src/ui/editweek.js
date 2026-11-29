@@ -95,7 +95,6 @@ export function renderEditWeek(state, params = {}) {
       <div class="label">EXTRA</div>
       ${raw(extraHtml)}
     </div>
-    <div class="week-links"><span class="link" data-nav="home">Back to this week</span></div>
   </div>`;
 
   const ui = editweekUi(state);
@@ -108,8 +107,10 @@ export function renderEditWeek(state, params = {}) {
 /**
  * Wires the Edit week screen: the tier pill flips rec/extra, tapping
  * anywhere else on a row opens the pairing-picker sheet for that slot, a
- * tile tap sets the pairing and closes the sheet, the shared sheet
- * backdrop closes with no change, and the muted link navigates home.
+ * tile tap sets the pairing and closes the sheet, and the shared sheet
+ * backdrop closes with no change. The "Back to this week" link used to
+ * navigate home from here -- the Week tab (tabs.js, bound by app.js)
+ * replaces it.
  *
  * @param {Element} root
  * @param {object} store
@@ -143,9 +144,5 @@ export function bindEditWeek(root, store, nav) {
       if (slotIndex === null || slotIndex === undefined) return s;
       return setUiEditweek(setPairing(s, slotIndex, pairingId), { sheet: null });
     });
-  });
-
-  on(root, '[data-nav]', 'click', (evt, el) => {
-    nav.go(el.dataset.nav);
   });
 }

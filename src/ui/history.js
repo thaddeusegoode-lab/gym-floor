@@ -211,7 +211,7 @@ function cardioLineHtml(session) {
 }
 
 function renderDetail(state, sessionId) {
-  const back = h`<button type="button" class="link hist-back" data-back>&lsaquo; History</button>`;
+  const back = h`<div class="topbar"><button type="button" class="back-btn" data-back>&lsaquo; History</button></div>`;
   const session = state.sessions.find((s) => s.id === sessionId);
 
   if (!session) {
@@ -244,7 +244,7 @@ const SVG_PAD = 10;
 const SVG_PAD_X = 6; // keeps the emphasized last-point circle inside the viewBox
 
 function renderTrend(state, slug) {
-  const back = h`<button type="button" class="link hist-back" data-back>&lsaquo; History</button>`;
+  const back = h`<div class="topbar"><button type="button" class="back-btn" data-back>&lsaquo; History</button></div>`;
   const name = exerciseName(slug);
   const points = maxTrend(state, slug);
 

@@ -35,7 +35,8 @@ test('renderLiftCard: bench (lift) card shows name, progress strip, rows, last t
   const html = renderLiftCard(state, card, { now });
 
   assert.ok(html.includes('Barbell Bench Press'));
-  assert.ok(html.includes('1 of 8'));
+  // Progress strip ("1 of 8") moved to the session top bar (session.js) --
+  // renderLiftCard no longer carries it directly.
 
   const rowCount = (html.match(/175 lb × 5/g) || []).length;
   assert.equal(rowCount, 4);
@@ -55,8 +56,11 @@ test('renderLiftCard: checking a row marks it checked and advances the active ro
   const state = buildState(now);
   const afterCheck = checkRow(state, 0, 0, now);
   const card = afterCheck.live.cards[0];
-  const html = renderLiftCard(afterCheck, card, { now });
 
+  // Rendered a full second after the check, past the pop/flash window, so
+  // this reads the plain checked/active classes rather than the animation
+  // classes covered separately below.
+  const html = renderLiftCard(afterCheck, card, { now: now + 1000 });
   assert.equal(classesForRow(html, 0), 'row checked');
   assert.equal(classesForRow(html, 1), 'row active');
 });
@@ -104,7 +108,8 @@ test('renderLiftCard: superset card labels rows 1A..3B', () => {
 
   assert.ok(html.includes('>1A<'));
   assert.ok(html.includes('>3B<'));
-  assert.ok(html.includes('Superset'));
+  // "Superset" lived in the progress strip, now rendered by session.js's
+  // top bar instead of here -- see ui-session.test.js.
 });
 
 test('renderLiftCard: superset figure and pill track the active half (A, then B)', () => {
@@ -286,4 +291,44 @@ test('patchRest: a row with no rendered rest bar is simply skipped', () => {
   const root = fakePatchRoot({});
 
   assert.doesNotThrow(() => patchRest(root, card, now));
+});
+
+// ---------------------------------------------------------------------------
+// Check-circle pop + row-flash: a row checked within the last 800ms gets
+// the animation classes; re-renders after that window render plain.
+// ---------------------------------------------------------------------------
+
+function withCheckedAt(state, cardIndex, rowIndex, checkedAt) {
+  return {
+    ...state,
+    live: {
+      ...state.live,
+      cards: state.live.cards.map((c, ci) =>
+        ci !== cardIndex
+          ? c
+          : {
+              ...c,
+              rows: c.rows.map((r, ri) => (ri === rowIndex ? { ...r, checked: true, checkedAt } : r)),
+            }
+      ),
+    },
+  };
+}
+
+test('renderLiftCard: a row checked 100ms ago renders the check-pop and row-flash classes', () => {
+  const now = Date.now();
+  const state = withCheckedAt(buildState(now), 0, 0, now - 100);
+  const html = renderLiftCard(state, state.live.cards[0], { now });
+
+  assert.equal(classesForRow(html, 0), 'row checked flash');
+  assert.ok(html.includes('class="check pop" data-check="0"'));
+});
+
+test('renderLiftCard: a row checked 5s ago renders neither check-pop nor row-flash', () => {
+  const now = Date.now();
+  const state = withCheckedAt(buildState(now), 0, 0, now - 5000);
+  const html = renderLiftCard(state, state.live.cards[0], { now });
+
+  assert.equal(classesForRow(html, 0), 'row checked');
+  assert.ok(html.includes('class="check" data-check="0"'));
 });

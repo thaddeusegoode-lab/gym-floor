@@ -95,6 +95,42 @@ test('renderSession: past the last card renders the Done screen with Back to hom
   assert.ok(html.includes(' sets'));
 });
 
+// ---------------------------------------------------------------------------
+// Top bar: a quiet "‹ Week" back control plus (for a live card) the
+// progress strip text, now rendered once by session.js instead of inside
+// the card itself.
+// ---------------------------------------------------------------------------
+
+test('renderSession: a live lift card shows a "‹ Week" back control and the progress strip exactly once', () => {
+  const now = Date.now();
+  const state = withCardIndex(buildState(now), 0);
+  const html = renderSession(state, {});
+
+  assert.ok(html.includes('data-nav="home"'));
+  assert.ok(html.includes('&lsaquo; Week'));
+
+  const stripCount = (html.match(/Chest \+ Triceps · 1 of 8/g) || []).length;
+  assert.equal(stripCount, 1);
+});
+
+test('renderSession: the cardio card\'s progress strip also appears exactly once, via the top bar', () => {
+  const now = Date.now();
+  const state = withCardIndex(buildState(now), 4);
+  const html = renderSession(state, {});
+
+  const stripCount = (html.match(/Cardio · 5 of 8/g) || []).length;
+  assert.equal(stripCount, 1);
+});
+
+test('renderSession: the Done screen also shows the "‹ Week" back control', () => {
+  const now = Date.now();
+  const base = buildState(now);
+  const state = withCardIndex(base, base.live.cards.length);
+  const html = renderSession(state, {});
+
+  assert.ok(html.includes('data-nav="home"'));
+});
+
 test('summaryFromLive: two checked bench rows at 175x5 gives sets 2 and lbMoved 1750', () => {
   const live = {
     id: 's1',

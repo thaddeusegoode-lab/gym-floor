@@ -9,6 +9,7 @@ import { renderEditWeek, bindEditWeek } from './editweek.js';
 import { renderHistory, bindHistory, runExport } from './history.js';
 import { serialize, exportFilename } from '../export.js';
 import { h, on, offAll } from './dom.js';
+import { renderTabs, bindTabs } from './tabs.js';
 import { acquire, release } from './wakelock.js';
 import { warmUrls } from '../warm.js';
 
@@ -96,11 +97,23 @@ function createNav(store, root) {
   function renderCurrent() {
     const state = store.get();
     const screen = SCREENS[nav.current.screen] ? nav.current.screen : 'home';
+    // Only a genuine navigation (not a same-screen re-render from a state
+    // change, e.g. checking a box) plays the screen-in entrance animation
+    // -- otherwise it would replay on every tap.
+    const isNewScreen = screen !== previousScreen;
+    const showTabs = screen !== 'session';
 
     try {
-      root.innerHTML = SCREENS[screen].render(state, nav.current.params);
+      const screenHtml = SCREENS[screen].render(state, nav.current.params);
+      const tabsHtml = showTabs ? renderTabs(screen) : '';
+      const enterClass = isNewScreen ? ' enter' : '';
+      root.innerHTML = `<div class="screen-enter${enterClass}">${screenHtml}</div>${tabsHtml}`;
+      root.classList.toggle('has-tabs', showTabs);
       offAll(root);
       SCREENS[screen].bind(root, store, nav);
+      if (showTabs) {
+        bindTabs(root, nav);
+      }
     } catch (err) {
       renderRecovery(root, store, err);
       return;
@@ -135,6 +148,11 @@ function createNav(store, root) {
 function boot() {
   const root = document.getElementById('app');
   const now = Date.now();
+
+  // iOS Safari only honors `:active` styles once some touch listener
+  // exists anywhere on the page; this one does nothing but unlock the
+  // tap-feedback transitions in app.css.
+  document.addEventListener('touchstart', () => {}, { passive: true });
 
   let state;
   try {
