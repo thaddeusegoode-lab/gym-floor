@@ -222,3 +222,44 @@ test('patchCardioClock: at zero writes 0:00 and reveals Done', () => {
   assert.equal(clock.textContent, '0:00');
   assert.equal(done.hidden, false);
 });
+
+// ---------------------------------------------------------------------------
+// Finding 31: the cardio card dropped the card grammar five cards into the
+// session -- a 22px head where every other card's name is 34px, no tag
+// line, no well, no last-time line.
+// ---------------------------------------------------------------------------
+
+test('renderSession: the cardio card uses the same header block as a lift card', () => {
+  const now = Date.now();
+  const state = withCardIndex(buildState(now), 4);
+  const html = renderSession(state, {});
+
+  assert.ok(html.includes('<h1 class="card-name">Cardio</h1>'));
+  assert.ok(html.includes('<div class="card-tag">20 min &middot; Treadmill</div>'));
+  assert.ok(html.includes('class="card-last"'));
+  assert.ok(html.includes('class="clock-well"'), 'the clock sits in the card grammar\'s well');
+  // The clock itself is still the patch handle for the 1s tick.
+  assert.ok(html.includes('class="cardio-clock"'));
+});
+
+test('renderSession: the cardio tag line follows the machine picker', () => {
+  const now = Date.now();
+  const state = withCardioCard(withCardIndex(buildState(now), 4), { machine: 'bike' });
+  const html = renderSession(state, {});
+  assert.ok(html.includes('20 min &middot; Bike'));
+});
+
+test('renderSession: cardio shows First time with no logged cardio, and the last one after', () => {
+  const now = Date.now();
+  const base = withCardIndex(buildState(now), 4);
+  assert.ok(renderSession(base, {}).includes('First time'));
+
+  const withHistory = {
+    ...base,
+    sessions: [
+      { id: 's1', cardio: { machine: 'bike', minutes: 15 } },
+      { id: 's2', cardio: null },
+    ],
+  };
+  assert.ok(renderSession(withHistory, {}).includes('Last time Bike · 15 min'));
+});

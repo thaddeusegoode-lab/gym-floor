@@ -53,7 +53,7 @@ test('superset card: both halves capitalise their equipment', () => {
   const now = Date.now();
   const state = liveState(now);
   const html = renderLiftCard(state, state.live.cards[3], { now });
-  const tag = /<div class="tag">([^<]*)<\/div>/.exec(html);
+  const tag = /<div class="card-tag">([^<]*)<\/div>/.exec(html);
   assert.ok(tag, 'expected a tag line');
   assert.ok(!/· [a-z]/.test(tag[1]), `equipment should be capitalised: ${tag[1]}`);
 });

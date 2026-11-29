@@ -140,15 +140,24 @@ function renderList(state) {
         );
 
   const slugs = liftSlugsIn(sessions);
-  const liftsHtml = slugs
-    .map((slug) => h`<button type="button" class="hist-lift-btn" data-lift="${slug}">${exerciseName(slug)}</button>`)
-    .join('');
+  // No sessions means no trends: the label and its empty row used to render
+  // anyway, so the empty state was a heading over nothing (finding 32).
+  const liftsSection =
+    slugs.length === 0
+      ? ''
+      : h`<div class="label">Lifts</div><div class="hist-lifts">${raw(
+          slugs
+            .map(
+              (slug) =>
+                h`<button type="button" class="hist-lift-btn" data-lift="${slug}">${exerciseName(slug)}</button>`
+            )
+            .join('')
+        )}</div>`;
 
   return h`<div class="screen-history">
     <h1 class="home-head">History</h1>
     <div class="hist-list">${raw(bodyHtml)}</div>
-    <div class="label">Lifts</div>
-    <div class="hist-lifts">${raw(liftsHtml)}</div>
+    ${raw(liftsSection)}
     <div class="hist-actions">
       <button type="button" class="hist-action-btn" data-export>Export JSON</button>
       <button type="button" class="hist-action-btn" data-import-pick>Import JSON</button>

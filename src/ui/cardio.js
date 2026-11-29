@@ -60,6 +60,19 @@ function chipsHtml(card) {
     .join('');
 }
 
+// The most recent session that actually logged cardio. Same role as the
+// lift card's "Last time" line: what you did here before.
+function lastCardioLine(state) {
+  const sessions = state.sessions || [];
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    const cardio = sessions[i].cardio;
+    if (cardio && cardio.minutes) {
+      return `Last time ${capitalize(cardio.machine)} · ${cardio.minutes} min`;
+    }
+  }
+  return 'First time';
+}
+
 function coreCardsFor(state) {
   return state.live.cards.filter((c) => c.type === 'core');
 }
@@ -101,10 +114,16 @@ export function renderCardio(state, card, { now }) {
   const hiddenAttr = doneEnabledFor(card, now) ? '' : ' hidden';
   const doneHtml = h`<button type="button" class="btn-primary" data-done${raw(hiddenAttr)}>Done</button>`;
 
+  // Same shape as every other card in the session: 34px name, tag line,
+  // a 1:1 well, the last-time line, then the controls. A treadmill has no
+  // mannequin, so the well carries the clock -- which is the card's body
+  // either way, and a scoreboard panel is the North Star.
   return h`<div class="cardio-card">
-    <h1 class="cardio-head">Cardio &middot; ${String(CARDIO.minutes)} min</h1>
+    <h1 class="card-name">Cardio</h1>
+    <div class="card-tag">${String(CARDIO.minutes)} min &middot; ${capitalize(card.machine)}</div>
+    <div class="clock-well"><div class="cardio-clock">${format(remainingMs)}</div></div>
+    <div class="card-last">${lastCardioLine(state)}</div>
     <div class="machine-chips">${raw(chipsHtml(card))}</div>
-    <div class="cardio-clock">${format(remainingMs)}</div>
     <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
     ${raw(doneHtml)}
     <button type="button" class="link-block" data-skip>Skip exercise</button>

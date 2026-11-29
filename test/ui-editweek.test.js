@@ -25,7 +25,7 @@ function sliceBySlot(html, slotIndex) {
 // renderEditWeek: seven numbered rows, each with a Rec/Extra pill
 // ---------------------------------------------------------------------------
 
-test('renderEditWeek: seven rows numbered 1-7 with pairing names on one line and a Rec/Extra pill', () => {
+test('renderEditWeek: seven rows numbered 1-7 with stacked pairing words and a Rec/Extra pill', () => {
   const html = renderEditWeek(buildState(), {});
 
   const expected = [
@@ -41,7 +41,14 @@ test('renderEditWeek: seven rows numbered 1-7 with pairing names on one line and
   for (const [slotIndex, n, pairingText, pillText] of expected) {
     const row = sliceBySlot(html, slotIndex);
     assert.ok(row.includes(`>${n}<`), `row ${slotIndex} should show number ${n}`);
-    assert.ok(row.includes(pairingText), `row ${slotIndex} should show ${pairingText}`);
+    // Finding 34: the two groups are stacked .word spans here, exactly as
+    // they are on Home -- one datum, one shape.
+    for (const word of pairingText.split(' + ')) {
+      assert.ok(
+        row.includes(`<span class="word">${word}</span>`),
+        `row ${slotIndex} should stack the word ${word}`
+      );
+    }
     assert.ok(row.includes(`data-tier="${slotIndex}"`), `row ${slotIndex} should have a tier pill`);
     assert.ok(row.includes(`>${pillText}<`), `row ${slotIndex} pill should read ${pillText}`);
   }
@@ -96,7 +103,8 @@ test('renderEditWeek: after setPairing(state, 6, "chest-shoulders"), row 7 shows
   const html = renderEditWeek(state, {});
 
   const row = sliceBySlot(html, 6);
-  assert.ok(row.includes('Chest + Shoulders'));
+  assert.ok(row.includes('<span class="word">Chest</span>'));
+  assert.ok(row.includes('<span class="word">Shoulders</span>'));
 });
 
 // ---------------------------------------------------------------------------
@@ -129,4 +137,50 @@ test('renderEditWeek: a pairing group name is HTML-escaped (goes through h, not 
   } finally {
     target.groups[0] = original;
   }
+});
+
+// ---------------------------------------------------------------------------
+// Findings 9 + 33: the row's own action is a real button, and the chevron
+// sits past the pill at the row's right edge -- to the left of it, it
+// pointed at the Rec/Extra pill rather than at the row's own disclosure.
+// ---------------------------------------------------------------------------
+
+test('renderEditWeek: the row opens through a button, with the pill as its sibling', () => {
+  const html = renderEditWeek(buildState(), {});
+  const opens = html.match(/<button type="button" class="ew-open" data-slot="\d+"[^>]*>/g) || [];
+  assert.equal(opens.length, 7);
+  for (const open of opens) {
+    assert.match(open, /aria-label="Workout \d+, [^"]+\. Change the pairing\."/);
+  }
+  // A button inside a button is not markup: the pill must not be nested in
+  // the row's own control.
+  let from = 0;
+  for (;;) {
+    const openAt = html.indexOf('class="ew-open"', from);
+    if (openAt === -1) break;
+    const closeAt = html.indexOf('</button>', openAt);
+    assert.notEqual(closeAt, -1);
+    assert.ok(
+      !html.slice(openAt, closeAt).includes('data-tier='),
+      'the tier pill must not be nested inside the row button'
+    );
+    from = closeAt;
+  }
+});
+
+test('renderEditWeek: the chevron comes after the pill and is decorative', () => {
+  const html = renderEditWeek(buildState(), {});
+  const row = sliceBySlot(html, 0);
+  const pillAt = row.indexOf('data-tier="0"');
+  const chevAt = row.indexOf('class="chevron"');
+  assert.notEqual(pillAt, -1);
+  assert.notEqual(chevAt, -1);
+  assert.ok(chevAt > pillAt, 'the chevron belongs to the row, so it sits past the pill');
+  assert.ok(/<span class="chevron" aria-hidden="true">/.test(row));
+});
+
+test('renderEditWeek: the tier pill says which tier it is and what tapping does', () => {
+  const html = renderEditWeek(buildState(), {});
+  assert.ok(html.includes('aria-label="Workout 1 is recommended. Tap to switch."'));
+  assert.ok(html.includes('aria-label="Workout 5 is extra. Tap to switch."'));
 });

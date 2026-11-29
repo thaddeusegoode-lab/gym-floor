@@ -136,7 +136,7 @@ export function renderHome(state, params = {}) {
       <div class="week-rail" aria-hidden="true">${raw(railHtml)}</div>
       <h1 class="home-head">This week</h1>
       <div class="week-list">
-        <div class="label">RECOMMENDED</div>
+        <div class="label label--tight">RECOMMENDED</div>
         ${raw(recHtml)}
         <div class="label">EXTRA &middot; when you have the day</div>
         ${raw(extraHtml)}

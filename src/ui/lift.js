@@ -65,10 +65,10 @@ function headerHtml(card) {
     const equip = Array.from(new Set([infoA.equipment, infoB.equipment]))
       .map(capitalize)
       .join(' + ');
-    return h`<h1 class="name">${infoA.name}</h1><div class="name-sub">+ ${infoB.name}</div><div class="tag">${groups} · ${equip}</div>`;
+    return h`<h1 class="card-name">${infoA.name}</h1><div class="card-sub">+ ${infoB.name}</div><div class="card-tag">${groups} · ${equip}</div>`;
   }
   const info = exerciseInfo(card.exerciseIds[0]);
-  return h`<h1 class="name">${info.name}</h1><div class="tag">${info.group} · ${capitalize(info.equipment)}</div>`;
+  return h`<h1 class="card-name">${info.name}</h1><div class="card-tag">${info.group} · ${capitalize(info.equipment)}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +278,7 @@ export function renderLiftCard(state, card, { now }) {
   return h`<div class="lift-card">
     ${raw(header)}
     ${raw(figure)}
-    <div class="last-time">${lastLine}</div>
+    <div class="card-last">${lastLine}</div>
     ${raw(pctSection)}
     ${raw(howto)}
     <div class="sets-area">${raw(rowsHtml)}</div>

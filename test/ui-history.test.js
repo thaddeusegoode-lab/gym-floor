@@ -294,3 +294,21 @@ test('renderHistory: a card skipped after a logged set shows both the set and th
   assert.ok(html.includes('165 × 5'), 'the set logged before the skip is still shown');
   assert.ok(html.includes('skipped'));
 });
+
+// ---------------------------------------------------------------------------
+// Finding 32: the empty state rendered the LIFTS label and an empty row --
+// a heading over nothing.
+// ---------------------------------------------------------------------------
+
+test('renderHistory: with no sessions there is no Lifts heading over nothing', () => {
+  const html = renderHistory({ ...defaultState(), sessions: [] }, {});
+  assert.ok(html.includes('No sessions yet.'));
+  assert.ok(!html.includes('>Lifts<'));
+  assert.ok(!html.includes('hist-lifts'));
+});
+
+test('renderHistory: with sessions the Lifts heading and its trend buttons are back', () => {
+  const html = renderHistory(buildState(), {});
+  assert.ok(html.includes('>Lifts<'));
+  assert.ok(html.includes('hist-lifts'));
+});

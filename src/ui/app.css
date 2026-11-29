@@ -7,6 +7,17 @@
   flex-direction: column;
 }
 
+/* Gives every screen the app's full height to work with. Finding 26: the
+   Done card asked for `min-height: 100%` inside a wrapper that had no
+   height of its own, so `justify-content: center` resolved against its own
+   content and the session's last impression was a card at the top of an
+   empty page. */
+#app > .screen-enter {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
 /* The 1s tick toggles `el.hidden` (cardio's `Done`) instead of re-rendering
    the screen, so `hidden` has to beat every class rule below. */
 [hidden] {
@@ -161,23 +172,43 @@ textarea:focus-visible,
 
 /* ---------- Shared top bar (back control + optional center label) ----------
    Used by the session screen ("‹ Week"), the Maxes redo-setup flow
-   ("‹ Maxes"), and History's sub-modes ("‹ History"). Sits as its own
-   block above whatever screen/card markup follows it, matching that
-   content's width so the two read as one column. */
+   ("‹ Maxes"), and History's sub-modes ("‹ History").
+
+   Finding 18: as --surface at 1.13:1 over the ground this read as a seam,
+   and since it appears on three screens out of seven the app's chrome
+   seemed to flicker in and out between them. On the ground, with one
+   hairline, it is a scroll boundary rather than a band. */
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 5;
   width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 48px;
-  background: var(--surface);
+  background: var(--ground);
+  border-bottom: 1px solid var(--border);
   padding: calc(6px + env(safe-area-inset-top)) 18px 6px;
+}
+
+/* Finding 42: the session's bar is the only one that is a direct child of
+   the screen, so it is the only full-bleed one. It carried
+   `max-width: 480px` while sticky, so above 480px its surface stopped
+   short of the viewport edges. Padding, not width, holds its content on
+   the 480 column while the bar itself spans. */
+.screen-enter > .topbar {
+  padding-left: calc(18px + (100% - min(100%, 480px)) / 2);
+  padding-right: calc(18px + (100% - min(100%, 480px)) / 2);
+}
+
+/* The Maxes and History bars already sit inside a padded 480 column, so
+   they line up with it instead of indenting by another 18px. */
+.screen-maxes > .topbar,
+.screen-history > .topbar {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .topbar-center {
@@ -220,7 +251,11 @@ textarea:focus-visible,
   margin: 18px 0 8px;
 }
 
-.label:first-of-type {
+/* Finding 39: this was `.label:first-of-type`, which is positional -- it
+   silently stops applying the moment a screen's first .label is not the
+   first of its type in that parent. The screens that want a tight label
+   now say so. */
+.label--tight {
   margin-top: 4px;
 }
 
@@ -455,7 +490,10 @@ button.ew-chev {
   padding-top: 6px;
 }
 
-.lift-card .name {
+/* The card header, shared by every card in a session. Finding 31: the
+   cardio card used to drop the whole grammar five cards in -- a 22px head
+   where every other card's is 34px, no tag line, no well, no last-time. */
+.card-name {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--fs-34);
@@ -464,7 +502,7 @@ button.ew-chev {
   line-height: 1.05;
 }
 
-.lift-card .name-sub {
+.card-sub {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--fs-22);
@@ -473,10 +511,16 @@ button.ew-chev {
   line-height: 1.1;
 }
 
-.lift-card .tag {
+.card-tag {
   font-size: var(--fs-14);
   color: var(--muted);
   margin-bottom: 12px;
+}
+
+.card-last {
+  font-size: var(--fs-14);
+  color: var(--muted);
+  margin-bottom: 8px;
 }
 
 /* figure (exercise animation) */
@@ -555,12 +599,6 @@ button.ew-chev {
   font-size: var(--fs-14);
   color: var(--text);
   background: var(--scrim);
-}
-
-.lift-card .last-time {
-  font-size: var(--fs-14);
-  color: var(--muted);
-  margin-bottom: 8px;
 }
 
 .lift-card .pct-line {
@@ -834,18 +872,10 @@ button.ew-chev {
   padding-top: 6px;
 }
 
-.cardio-card .cardio-head {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-22);
-  margin: 2px 0 14px;
-  color: var(--text);
-}
-
 .cardio-card .machine-chips {
   display: flex;
   gap: 8px;
-  margin-bottom: 20px;
+  margin: 4px 0 20px;
   flex-wrap: wrap;
 }
 
@@ -865,14 +895,27 @@ button.ew-chev {
   color: var(--text);
 }
 
+/* The lift card's figure well, carrying the clock instead of a mannequin:
+   same 1:1 surface, same 16px radius, same place in the card. */
+.clock-well {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: var(--surface);
+  border-radius: 16px;
+  margin-bottom: 10px;
+}
+
 .cardio-card .cardio-clock {
   text-align: center;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--fs-56);
+  line-height: 1;
   color: var(--text);
   font-variant-numeric: tabular-nums;
-  margin: 10px 0 18px;
 }
 
 .cardio-card .btn-primary + .btn-primary {
@@ -914,9 +957,9 @@ button.ew-chev {
 /* ---------- Done screen (Task 11) ---------- */
 
 .done-card {
+  flex: 1;
   width: 100%;
   max-width: 480px;
-  min-height: 100%;
   margin: 0 auto;
   padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
   display: flex;
@@ -1031,6 +1074,7 @@ button.ew-chev {
 .max-row-left {
   display: flex;
   flex-direction: column;
+  gap: 0;
   min-width: 0;
 }
 
@@ -1042,8 +1086,8 @@ button.ew-chev {
   text-align: left;
   border: 0;
   background: none;
-  padding: 0;
-  margin: 0 0 -8px;
+  padding: 10px 0;
+  margin: 0;
   font: inherit;
   font-size: var(--fs-17);
   font-weight: 500;
@@ -1418,26 +1462,39 @@ button.ew-chev {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   min-height: 44px;
   background: var(--surface);
   border-radius: 10px;
   padding: 12px 14px;
   margin-bottom: 8px;
-  cursor: pointer;
 }
 
-.ew-left {
+.ew-open {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 44px;
+  min-width: 0;
+  background: none;
+  padding: 0;
 }
 
+/* Finding 34: a pairing is two stacked words on Home and was one line
+   here -- the same datum in two shapes, two taps apart. */
 .ew-pairing {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.ew-pairing .word {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--fs-14);
   color: var(--text);
-  white-space: nowrap;
 }
 
 .ew-right {
@@ -1450,6 +1507,7 @@ button.ew-chev {
   color: var(--muted);
   font-size: var(--fs-22);
   line-height: 1;
+  flex: 0 0 auto;
 }
 
 .ew-row .pill {
@@ -1680,7 +1738,6 @@ button.ew-chev {
 }
 
 .hist-chip {
-  display: inline-block;
   min-height: 44px;
   display: flex;
   align-items: center;

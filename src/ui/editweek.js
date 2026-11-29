@@ -28,19 +28,26 @@ function setUiEditweek(state, patch) {
 }
 
 function ewRowHtml(item) {
-  const pairingLabel = item.pairing.groups.join(' + ');
   const isRec = item.tier === 'rec';
   const pillClass = isRec ? ' on' : '';
   const pillText = isRec ? 'Rec' : 'Extra';
+  const words = item.pairing.groups.map((group) => h`<span class="word">${group}</span>`).join('');
+  const groups = item.pairing.groups.join(' and ');
+  const tierWord = isRec ? 'recommended' : 'extra';
 
-  return h`<div class="ew-row" data-slot="${item.slotIndex}">
-    <div class="ew-left">
+  // The row's own action -- open the pairing picker -- is a real button
+  // (finding 9), and it takes the row's slack so most of the row is the
+  // target. The tier pill is its sibling, not its child: a button inside a
+  // button is not markup. The chevron sits past the pill at the row's right
+  // edge (finding 33); left of the pill it pointed at the wrong control.
+  return h`<div class="ew-row">
+    <button type="button" class="ew-open" data-slot="${item.slotIndex}" aria-label="Workout ${item.n}, ${groups}. Change the pairing.">
       <span class="workout-num">${String(item.n)}</span>
-      <span class="ew-pairing">${pairingLabel}</span>
-    </div>
+      <span class="ew-pairing">${raw(words)}</span>
+    </button>
     <div class="ew-right">
+      <button type="button" class="pill${raw(pillClass)}" data-tier="${item.slotIndex}" aria-label="Workout ${item.n} is ${tierWord}. Tap to switch.">${pillText}</button>
       <span class="chevron" aria-hidden="true">&rsaquo;</span>
-      <button type="button" class="pill${raw(pillClass)}" data-tier="${item.slotIndex}">${pillText}</button>
     </div>
   </div>`;
 }
@@ -90,7 +97,7 @@ export function renderEditWeek(state, params = {}) {
     <h1 class="home-head">Edit week</h1>
     <div class="sub-line muted">${rows.length} workouts. The first four are recommended; the rest are extra.</div>
     <div class="week-list">
-      <div class="label">RECOMMENDED</div>
+      <div class="label label--tight">RECOMMENDED</div>
       ${raw(recHtml)}
       <div class="label">EXTRA</div>
       ${raw(extraHtml)}
@@ -131,8 +138,9 @@ export function bindEditWeek(root, store, nav) {
     });
   });
 
+  // The tier pill is no longer inside the row's own control, so this no
+  // longer has to tell the two taps apart.
   on(root, '[data-slot]', 'click', (evt, el) => {
-    if (evt.target.closest('[data-tier]')) return;
     const slotIndex = Number(el.dataset.slot);
     store.set((s) => setUiEditweek(s, { sheet: slotIndex }));
   });
