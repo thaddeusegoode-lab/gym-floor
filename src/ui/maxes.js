@@ -321,12 +321,19 @@ function saveCurrent(state) {
 export function bindMaxes(root, store, nav) {
   const params = nav.current.params || {};
   if (params.slug) {
+    // Clear the param *before* calling store.set: store.set notifies
+    // synchronously, which re-renders and re-enters bindMaxes (via
+    // app.js's store.subscribe(renderCurrent)) before this call resumes.
+    // Clearing first means that reentrant call sees no slug left to
+    // consume, so it just binds once; returning right after store.set
+    // then skips binding a second time on top of the nested call's.
+    nav.current.params = {};
     const state = store.get();
     const alreadyOpen = state.ui && state.ui.maxes && state.ui.maxes.sheet === params.slug;
     if (!alreadyOpen) {
       store.set((s) => openSheet(s, params.slug, params.returnTo || null));
+      return;
     }
-    nav.current.params = {};
   }
 
   function closeAndMaybeReturn() {

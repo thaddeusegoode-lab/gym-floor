@@ -5,7 +5,9 @@ import { ensureWeek, orderedWeek } from '../src/week.js';
 import { LIFTS } from '../src/program.js';
 import { workingWeight, PCT } from '../src/percent.js';
 import { setMax } from '../src/maxes.js';
-import { renderMaxes, liftsInWeek } from '../src/ui/maxes.js';
+import { createStore } from '../src/store.js';
+import { offAll } from '../src/ui/dom.js';
+import { renderMaxes, liftsInWeek, bindMaxes } from '../src/ui/maxes.js';
 import { renderSheet, bindSheet } from '../src/ui/sheet.js';
 
 // Anchored to Nov 27 2026 (week 2026-W48), matching the other ui-*.test.js
@@ -165,16 +167,83 @@ test('liftsInWeek: every slug is a real lift, order matches orderedWeek first-se
 });
 
 // ---------------------------------------------------------------------------
+// bindMaxes: reentrant store.set on nav-param open must not double-bind
+// ---------------------------------------------------------------------------
+
+function fakeStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, value),
+  };
+}
+
+function fakeRoot() {
+  let count = 0;
+  const root = {
+    innerHTML: '',
+    addEventListener(ev, fn) {
+      count++;
+    },
+    removeEventListener(ev, fn) {
+      count--;
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  return { root, getCount: () => count };
+}
+
+// Mimics app.js's renderCurrent: offAll, re-render the screen's HTML, bind.
+function mimicRenderCurrent(root, store, nav) {
+  offAll(root);
+  root.innerHTML = renderMaxes(store.get(), nav.current.params);
+  bindMaxes(root, store, nav);
+}
+
+test('bindMaxes: opening via { slug, returnTo } nav params does not double-bind listeners', () => {
+  const store = createStore(buildState(), { storage: fakeStorage() });
+  const { root, getCount } = fakeRoot();
+  const nav = { current: { screen: 'maxes', params: { slug: 'barbell-bench-press', returnTo: 'session' } }, go() {} };
+
+  store.subscribe(() => mimicRenderCurrent(root, store, nav));
+  mimicRenderCurrent(root, store, nav); // triggers the first bind
+
+  const paramsOpenCount = getCount();
+
+  // Plain open: same lift's sheet already open via state, no nav params
+  // to consume, for comparison.
+  let plainState = buildState();
+  plainState = {
+    ...plainState,
+    ui: { maxes: { sheet: 'barbell-bench-press', setup: null, returnTo: 'session', mode: 'one', value: 205, reps: 5, weight: 180 } },
+  };
+  const plainStore = createStore(plainState, { storage: fakeStorage() });
+  const { root: plainRoot, getCount: getPlainCount } = fakeRoot();
+  const plainNav = { current: { screen: 'maxes', params: {} }, go() {} };
+
+  plainStore.subscribe(() => mimicRenderCurrent(plainRoot, plainStore, plainNav));
+  mimicRenderCurrent(plainRoot, plainStore, plainNav);
+
+  assert.equal(paramsOpenCount, getPlainCount(), `param-opened listener count (${paramsOpenCount}) should equal plain-open count (${getPlainCount()})`);
+});
+
+// ---------------------------------------------------------------------------
 // sheet.js (shared component)
 // ---------------------------------------------------------------------------
 
 test('renderSheet: backdrop + sheet markup with handle, title, body', () => {
   const html = renderSheet({ title: 'Barbell Bench Press', body: '<p>hi</p>' });
   assert.ok(html.includes('data-sheet-close'));
-  assert.ok(html.includes('class="sheet"'));
+  assert.ok(html.includes('class="sheet enter"'));
   assert.ok(html.includes('class="handle"'));
   assert.ok(html.includes('<h3>Barbell Bench Press</h3>'));
   assert.ok(html.includes('<p>hi</p>'));
+});
+
+test('renderSheet: sheet renders with the "enter" class so the slide-up transition has somewhere to animate from', () => {
+  const html = renderSheet({ title: 'Barbell Bench Press', body: '<p>hi</p>' });
+  assert.ok(html.includes('class="sheet enter"'), 'expected the sheet element to carry an "enter" class on first render');
 });
 
 test('bindSheet: clicking the backdrop (matching [data-sheet-close]) calls onClose', () => {

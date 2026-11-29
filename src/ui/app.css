@@ -926,6 +926,12 @@
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
   z-index: 20;
+  opacity: 1;
+  transition: opacity 0.25s ease;
+}
+
+.backdrop.enter {
+  opacity: 0;
 }
 
 .sheet {
@@ -943,8 +949,13 @@
   transition: transform 0.25s ease;
 }
 
+.sheet.enter {
+  transform: translateY(100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sheet {
+  .sheet,
+  .backdrop {
     transition: none;
   }
 }
