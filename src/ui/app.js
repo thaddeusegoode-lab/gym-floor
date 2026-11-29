@@ -93,6 +93,7 @@ function createNav(store, root) {
   };
 
   let previousScreen = null;
+  let previousCardKey = null;
 
   function renderCurrent() {
     const state = store.get();
@@ -103,10 +104,19 @@ function createNav(store, root) {
     const isNewScreen = screen !== previousScreen;
     const showTabs = screen !== 'session';
 
+    // Finding 17: moving to the next card inside a session is a screen
+    // change with no navigation -- a bare innerHTML swap, so a tap and a
+    // whole new exercise looked identical. Keyed on the card index, not on
+    // the screen name, so checking a set (which re-renders the same card)
+    // still animates nothing.
+    const cardKey = screen === 'session' && state.live ? String(state.live.cardIndex) : null;
+    const isNewCard = !isNewScreen && cardKey !== null && cardKey !== previousCardKey;
+    previousCardKey = cardKey;
+
     try {
       const screenHtml = SCREENS[screen].render(state, nav.current.params);
       const tabsHtml = showTabs ? renderTabs(screen) : '';
-      const enterClass = isNewScreen ? ' enter' : '';
+      const enterClass = isNewScreen ? ' enter' : isNewCard ? ' card-in' : '';
       root.innerHTML = `<div class="screen-enter${enterClass}">${screenHtml}</div>${tabsHtml}`;
       root.classList.toggle('has-tabs', showTabs);
       offAll(root);

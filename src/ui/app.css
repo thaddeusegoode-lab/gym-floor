@@ -112,6 +112,25 @@ textarea:focus-visible,
   animation: screen-in 180ms ease;
 }
 
+/* Finding 17: advancing to the next card inside a session was a bare
+   innerHTML swap -- "Done set" and a whole new exercise looked the same.
+   A cross-fade at the short end of the scale: enough to say the card
+   changed, not enough to wait for. app.js keys it on live.cardIndex, so a
+   re-render of the same card (checking a set, the rest tick reaching zero)
+   is still instant. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.screen-enter.card-in {
+  animation: card-in 140ms ease;
+}
+
 /* ---------- Bottom tab bar (every screen but session) ---------- */
 
 .tabs {
@@ -1396,8 +1415,17 @@ button.ew-chev {
   }
 
   .lift-card .check.pop,
-  .screen-enter.enter {
+  .screen-enter.enter,
+  .screen-enter.card-in {
     animation: none;
+  }
+
+  /* Finding 38: the rest bar is the app's one continuous animation and the
+     guard used to miss it entirely. Without the transition the 1s patch
+     steps the width instead of sweeping it -- the countdown still reads,
+     nothing moves between ticks. */
+  .lift-card .rest-fill {
+    transition: none;
   }
 
   /* The looping figure is the biggest motion in the app. figure.js serves
