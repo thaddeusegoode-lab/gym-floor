@@ -74,8 +74,9 @@ semantic signals. No light theme exists and none is planned. Every colour in
 
 ### Neutral
 
-- **Ground** (`#11161C`): the page, the top bar, `theme-color`, the PWA splash,
-  and a locked row. **Surface** (`#1B222B`): rows, cards, tiles, wells, the
+- **Ground** (`#11161C`): the page, the top bar, both scroll strips'
+  gutters, `theme-color`, and the PWA splash.
+  **Surface** (`#1B222B`): rows, cards, tiles, wells, the
   sheet, the tab bar. **Surface-2** (`#242C37`): nested fills — a logged set, an
   outline control, the max preview, the selected chip or pill.
 - **Bone** (`--text` `#F2EFE9`): all primary text, 15.8:1 on ground. **Slate**
@@ -93,9 +94,11 @@ from `tokens.css`, and fails below its floor.
 ### Named Rules
 
 **The One Voice Rule.** Red means *the thing to do next*; a screen showing red
-twice has broken it. Home shows it once (Start/Resume). A session screen shows
-it on the primary and on the active set's 3px rule — the same fact, stated at
-two sizes. Edit week shows none.
+twice has broken it. Home shows it once (Start/Resume) however many workouts
+are in progress — the rest say `Resume` in `--muted`, because an in-progress
+workout is a status and only one of them is the action. A session screen shows
+red on the primary and on the active set's 3px rule — the same fact, stated at
+two sizes; its `Finish workout` link is quiet. Edit week shows none.
 
 **The Two-Token Red.** `--accent` is never a text colour and `--accent-soft` is
 never a fill. One token cannot be both the quiet label colour and the 64px
@@ -160,7 +163,9 @@ The tab bar is `fixed`, 56px, on every screen but `session` (`#app.has-tabs`
 reserves `56px + safe-area + 24px`). The top bar is `sticky; top:0` wherever
 there is a back control — session, Maxes' redo-setup, History's sub-modes. The
 session's bar is full-bleed with its content held on the 480 column by padding;
-the other two sit inside their screen's column.
+the other two sit inside their screen's column. The session's exercise strip
+uses that same full-bleed-plus-padding trick directly under the bar, so it
+scrolls edge to edge while its first card starts on the gutter.
 
 Rhythm: 8px between rows, 18px above a section label (4px for a
 `.label--tight` one that opens a list), 10px between tiles.
@@ -173,20 +178,36 @@ inputs, confirm dialogs or dismissable toasts in a session. Wake Lock held
 while `session` is current. Timers compute from timestamps, not interval
 counts, and vibrate 200ms at zero.
 
-### One picker per screen
+### One picker per screen, and nothing locked
 
 Home asks "which workout" **once**. The `week-strip` under the "This week"
 headline is that picker: seven snap-scrolling cards, in `orderedWeek` order,
 so Henry can jump to any of the seven, not only the recommended one. `next`
 reads `--text` on the number plus a `--border-strong` edge, never an accent
-border (finding 12); a card locked behind a live session elsewhere is
-`--ground`/`--border`/`--muted` and says `In another workout` (finding 14).
-The `week-list` below it is status-only — number, stacked groups, a done
-check or an `in progress` note — with no tap target of its own; the one
-exception is the next-up (or live) row, which still carries the full-width
-`Start`/`Resume` primary, Home's one accent. Two full pickers for one
+border (finding 12). The `week-list` below it is status-only — number,
+stacked groups, a done check or a `Resume` word — with no tap target of its
+own; the one exception is the primary row, which carries the full-width
+`Start`/`Resume` button, Home's one accent. Two full pickers for one
 question was the earlier mistake; stating the same seven workouts twice
-without a second picker is this one's fix.
+without a second picker is its fix.
+
+The session screen asks "which exercise" the same way: an `ex-strip` under
+the top bar, the same grammar at a smaller size (`workout-num`, a two-word
+lift name or one-word core move, one state), one card per exercise, each one
+tappable. `current` takes the same `--border-strong` edge and `--text` that
+`next` takes on Home.
+
+**Nothing is unavailable because something else is open.** Any number of
+workouts can be in progress at once, every one of them says `Resume`, and
+any exercise is reachable at any point in a session — the gym floor decides
+the order, not the app. A finished workout is the only card that stops being
+a control, and it says `Done` rather than giving a reason about some other
+screen.
+
+Both strips are `scroll-snap-type: x mandatory`, which snaps to the
+scrollport's edge rather than its padding box, so each sets
+`scroll-padding-left` to its own gutter. Without it the first card rests
+flush against the screen edge.
 
 ## Elevation & Depth
 
@@ -209,12 +230,16 @@ a hue change on a label alone.
   below, 12–14px padding, with `border: 1px solid transparent` and
   `border-left: 3px solid transparent` both reserved so state colours an edge
   without reflow. Every row with an action is a real `<button>`; a row with no
-  action (a done slot on Home) is not a control. A row locked behind a live
-  session is `--ground` inside a `--border` frame with `--muted` text, carries
-  `aria-disabled`, and says `In another workout`.
+  action (a done slot on Home) is not a control, and carries `aria-disabled`.
 - **Week rail**: seven 4px segments, `--done` for done, `--text` for now,
   `--border-strong` for recommended, `--border` for extra. `aria-hidden` — the
   rows below say all of it in words.
+- **Exercise strip** (`ex-strip` / `ex-card`, session): the week strip's card
+  at 96×66 with 8px gaps — `workout-num`, a 12px Condensed name, and a state
+  pinned bottom-right (a `--done` check, a `--muted` `skipped`, or nothing).
+  The 66px floor reserves the state slot so resolving a card never reflows
+  the row. `role="group"`, each card `aria-label`'d with its number, name and
+  state, the current one `aria-current="step"`.
 - **Card header** (every card in a session): `.card-name` 34px, optional
   `.card-sub` 22px, `.card-tag` 14px muted, then a 1:1 well, then `.card-last`.
   Cardio uses it too; its well holds `REMAINING` + the 56px clock, because a

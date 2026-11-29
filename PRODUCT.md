@@ -12,8 +12,9 @@ Operate. Precision and restraint; patterns a gym-goer already knows. Brand lives
 ## Jobs
 1. Open, tap Start (or Resume), do what the card says, tap the check, rest, repeat. Zero decisions mid-session.
 2. See this week at a glance and jump to any workout.
-3. Set or correct a max in seconds, from the list or from a lift card.
-4. Look back later: sessions, sets, a weight trend per lift.
+3. Jump to any exercise in the workout; several workouts can be in progress.
+4. Set or correct a max in seconds, from the list or from a lift card.
+5. Look back later: sessions, sets, a weight trend per lift.
 
 ## Constraints
 - No text inputs, confirm dialogs, or dismissable toasts in a session. One primary button per session screen; secondary actions are quiet links.
