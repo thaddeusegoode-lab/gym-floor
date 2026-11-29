@@ -124,6 +124,8 @@ function createNav(store, root) {
         acquire();
       } else if (previousScreen === 'session') {
         release();
+        clearInterval(root.__tick);
+        root.__tick = null;
       }
       previousScreen = screen;
     }

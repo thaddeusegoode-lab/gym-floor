@@ -125,7 +125,7 @@ button:active,
 /* Leaves room for the fixed tab bar so nothing renders underneath it;
    toggled on #app itself (not per-screen) by app.js. */
 #app.has-tabs {
-  padding-bottom: 80px;
+  padding-bottom: calc(56px + env(safe-area-inset-bottom) + 24px);
 }
 
 /* ---------- Shared top bar (back control + optional center label) ----------
