@@ -6,9 +6,9 @@
 
 set -euo pipefail
 
-# Navigate to the monorepo root (two levels up from this script's directory)
+# Navigate to the monorepo root (three levels up from this script's directory)
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-MONOREPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+MONOREPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 cd "$MONOREPO_ROOT"
 
 # Step 1: Refuse if working tree is dirty
@@ -25,7 +25,7 @@ if [[ -n "$(git status --porcelain apps/workout/sw.js)" ]]; then
 fi
 
 # Step 3: Set the target remote
-REMOTE="${1:-git@github.com:thaddeusegoode-lab/gym-floor.git}"
+REMOTE="${1:-https://github.com/thaddeusegoode-lab/gym-floor.git}"
 
 # Step 4: Create a temporary branch with just the app directory
 git subtree split --prefix apps/workout -b gym-floor-deploy
