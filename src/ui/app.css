@@ -991,3 +991,123 @@
   cursor: pointer;
   margin-top: 6px;
 }
+
+/* ---------- Edit week (Task 13) ---------- */
+
+.screen-editweek {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+}
+
+.screen-editweek .sub-line {
+  font-size: var(--fs-14);
+  margin: -6px 0 16px;
+}
+
+.ew-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.ew-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ew-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-22);
+  color: var(--muted);
+  width: 28px;
+  flex: 0 0 28px;
+  line-height: 1;
+  text-align: center;
+}
+
+.ew-pairing {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.ew-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ew-row .chevron {
+  color: var(--muted);
+  font-size: var(--fs-22);
+  line-height: 1;
+}
+
+.pill {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #3A4250;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pill.on {
+  border-color: var(--accent);
+}
+
+/* -- pairing-picker sheet body: 15 tiles, 3 columns, same dark surface
+   as the sheet itself (only the current tile's border sets it apart) -- */
+
+.ew-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ew-grid .tile {
+  min-height: 64px;
+  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.ew-grid .tile.current {
+  border-color: var(--accent);
+}
+
+.ew-grid .tile .word {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  color: var(--text);
+  line-height: 1.25;
+}
