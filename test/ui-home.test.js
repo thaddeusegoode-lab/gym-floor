@@ -167,7 +167,17 @@ test('renderHome: with a live session, the live card resumes and every other car
   assert.ok(liveCard.inner.includes('Resume'));
   assert.ok(!liveCard.attrs.includes('aria-disabled'));
 
-  for (const slotIndex of [0, 1, 2, 4, 5, 6]) {
+  // Slots 0-2 are done cards; they should show the check even when locked
+  for (const slotIndex of [0, 1, 2]) {
+    const card = cardFor(html, slotIndex);
+    assert.ok(card.className.split(' ').includes('locked'), `slot ${slotIndex}: ${card.className}`);
+    assert.ok(card.className.split(' ').includes('done'), `slot ${slotIndex}: ${card.className}`);
+    assert.ok(card.attrs.includes('aria-disabled="true"'), `slot ${slotIndex} should be aria-disabled`);
+    assert.ok(card.inner.includes('&#10003;'), `slot ${slotIndex} should show a check, not locked reason`);
+  }
+
+  // Slots 4-6 are undone, non-rec (extra) cards; they should show "In another workout"
+  for (const slotIndex of [4, 5, 6]) {
     const card = cardFor(html, slotIndex);
     assert.ok(card.className.split(' ').includes('locked'), `slot ${slotIndex}: ${card.className}`);
     assert.ok(card.attrs.includes('aria-disabled="true"'), `slot ${slotIndex} should be aria-disabled`);
@@ -298,4 +308,80 @@ test('renderHome: row status wording removes "in progress" and only shows checks
   // Should contain at least one check (for done rows) and one Resume (for live row)
   assert.ok(listHtml.includes('&#10003;'), 'list should contain at least one check for done rows');
   assert.ok(listHtml.includes('Resume'), 'list should contain Resume button for live row');
+});
+
+test('renderHome: done cards never carry data-slot, even when another session is live', () => {
+  const state = buildState({ live: { slotIndex: 3 } }); // slots 0-2 done, slot 3 live
+  const html = renderHome(state);
+  const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
+
+  // Cards 0-2 (done) should have no data-slot
+  for (const slotIndex of [0, 1, 2]) {
+    const hasDataSlot = stripHtml.includes(`data-slot="${slotIndex}"`);
+    assert.ok(!hasDataSlot, `done card slot ${slotIndex} should not have data-slot even with another session live`);
+  }
+
+  // Cards 0-2 (done) should have aria-disabled="true" and done class
+  for (const slotIndex of [0, 1, 2]) {
+    const card = cardFor(html, slotIndex);
+    assert.ok(card.className.includes('done'), `card ${slotIndex} should have done class`);
+    assert.ok(card.attrs.includes('aria-disabled="true"'), `card ${slotIndex} should have aria-disabled`);
+  }
+
+  // Card 3 (live) should have data-slot="3" and live class
+  const liveCard = cardFor(html, 3);
+  assert.ok(liveCard.className.split(' ').includes('live'), `live card should have live class: ${liveCard.className}`);
+  assert.ok(stripHtml.includes('data-slot="3"'), 'live card should have data-slot="3"');
+});
+
+test('renderHome: all-done state renders with no next cards, no btn-primary, no errors', () => {
+  let state = defaultState();
+  state = ensureWeek(state, new Date(2026, 10, 27));
+  state = {
+    ...state,
+    week: {
+      ...state.week,
+      slots: state.week.slots.map((slot) => ({ ...slot, doneSessionId: 'x' })),
+    },
+  };
+
+  let html;
+  assert.doesNotThrow(() => {
+    html = renderHome(state);
+  }, 'all-done state should not throw');
+
+  // No next cards
+  assert.ok(!html.includes('class="wk-card next'), 'all-done: no next cards');
+  // No btn-primary
+  assert.equal((html.match(/btn-primary/g) || []).length, 0, 'all-done: no btn-primary');
+  // List still renders with 7 rows with checks
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+  const checkCount = (listHtml.match(/&#10003;/g) || []).length;
+  assert.equal(checkCount, 7, 'all-done: list should have 7 checks (one per row)');
+});
+
+test('isCardInView: exported function tests both left and right edges', async () => {
+  // Need to import the function
+  const { isCardInView } = await import('../src/ui/home.js');
+
+  // Test 1: card fully inside
+  const result1 = isCardInView(
+    { offsetLeft: 50, offsetWidth: 100 },
+    { scrollLeft: 10, clientWidth: 200 }
+  );
+  assert.equal(result1, true, 'card fully inside should return true');
+
+  // Test 2: right edge cut off
+  const result2 = isCardInView(
+    { offsetLeft: 150, offsetWidth: 100 },
+    { scrollLeft: 10, clientWidth: 200 }
+  );
+  assert.equal(result2, false, 'card with right edge cut off should return false');
+
+  // Test 3: left edge cut off
+  const result3 = isCardInView(
+    { offsetLeft: 10, offsetWidth: 100 },
+    { scrollLeft: 50, clientWidth: 200 }
+  );
+  assert.equal(result3, false, 'card with left edge cut off should return false');
 });

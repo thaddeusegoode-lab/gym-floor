@@ -34,11 +34,11 @@ function cardStatusHtml(item, isLiveCard, isLocked) {
   if (isLiveCard) {
     return h`<span class="wk-resume">Resume</span>`;
   }
-  if (isLocked) {
-    return 'In another workout';
-  }
   if (item.done) {
     return h`<span class="check" aria-hidden="true">&#10003;</span>`;
+  }
+  if (isLocked) {
+    return 'In another workout';
   }
   if (item.tier !== 'rec') {
     return h`<span class="wk-extra">EXTRA</span>`;
@@ -48,8 +48,8 @@ function cardStatusHtml(item, isLiveCard, isLocked) {
 
 function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
   const isLiveCard = isLive && item.slotIndex === liveSlotIndex;
+  const isDone = item.done;
   const isLocked = isLive && !isLiveCard;
-  const isDone = !isLive && item.done;
   const words = wordsHtml(item.pairing);
   const status = cardStatusHtml(item, isLiveCard, isLocked);
   const groups = item.pairing.groups.join(' and ');
@@ -57,10 +57,15 @@ function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
   const classes = ['wk-card'];
   if (isLocked) {
     classes.push('locked');
-  } else {
-    if (item.done) classes.push('done');
-    if (item.slotIndex === nextSlotIndex) classes.push('next');
-    if (isLiveCard) classes.push('live');
+  }
+  if (item.done) {
+    classes.push('done');
+  }
+  if (item.slotIndex === nextSlotIndex && !isLocked) {
+    classes.push('next');
+  }
+  if (isLiveCard) {
+    classes.push('live');
   }
 
   const ariaDisabled = (isLocked || isDone) ? ' aria-disabled="true"' : '';
@@ -188,6 +193,20 @@ export function slotTapAction(state, slotIndex, now) {
 }
 
 /**
+ * Checks if a card is fully visible in the strip's viewport.
+ *
+ * @param {object} card - { offsetLeft, offsetWidth }
+ * @param {object} strip - { scrollLeft, clientWidth }
+ * @returns {boolean}
+ */
+export function isCardInView(card, strip) {
+  return (
+    card.offsetLeft >= strip.scrollLeft &&
+    card.offsetLeft + card.offsetWidth <= strip.scrollLeft + strip.clientWidth
+  );
+}
+
+/**
  * Wires up Home's interactions: tapping a strip card, or the active row's
  * Start/Resume button, starts/resumes that slot's session and navigates to
  * it. The list rows below carry no action of their own. The Maxes/
@@ -224,8 +243,7 @@ export function bindHome(root, store, nav) {
   const strip = root.querySelector('.week-strip');
   const target = strip && (strip.querySelector('.wk-card.live') || strip.querySelector('.wk-card.next'));
   if (strip && target && typeof target.scrollIntoView === 'function') {
-    const inView =
-      target.offsetLeft >= strip.scrollLeft && target.offsetLeft < strip.scrollLeft + strip.clientWidth;
+    const inView = isCardInView(target, strip);
     if (!inView) {
       target.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
     }

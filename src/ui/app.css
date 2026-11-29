@@ -317,6 +317,8 @@ textarea:focus-visible,
   padding: 4px 18px 12px;
   margin: 0 -18px;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
 }
 
 .week-strip::-webkit-scrollbar {
