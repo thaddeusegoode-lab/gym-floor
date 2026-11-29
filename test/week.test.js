@@ -206,3 +206,22 @@ test('summary: extra slots marked done do not count', () => {
   const sum = summary(slots);
   assert.deepEqual(sum, { done: 0, total: 4 });
 });
+
+// ---------------------------------------------------------------------------
+// Unknown pairingId tolerance (finding 2): imported/corrupt data reaches
+// these before migrate's fallback can help (e.g. a slot added by a newer
+// build), so they must render something rather than throw.
+// ---------------------------------------------------------------------------
+
+test('orderedWeek: an unknown pairingId yields a placeholder pairing instead of undefined', () => {
+  const slots = [
+    { pairingId: 'legs-and-vibes', tier: 'rec', doneSessionId: null },
+    { pairingId: 'chest-triceps', tier: 'rec', doneSessionId: null },
+  ];
+  const rows = orderedWeek(slots);
+
+  assert.equal(rows[0].pairingId, 'legs-and-vibes');
+  assert.deepEqual(rows[0].pairing.groups, ['?', '?']);
+  assert.deepEqual(rows[0].pairing.lifts, []);
+  assert.equal(rows[1].pairing.groups[0], 'Chest');
+});

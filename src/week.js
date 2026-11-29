@@ -53,6 +53,18 @@ export function ensureWeek(state, now) {
 }
 
 // ---------------------------------------------------------------------------
+// pairingFor: the PAIRINGS entry for an id, or a placeholder for an id this
+// build does not know (imported data, or a slot written by a newer build).
+// Rendering a `?` beats throwing on every boot -- `migrate` repairs stored
+// slots, but nothing repairs a session record's pairingId.
+// ---------------------------------------------------------------------------
+export function pairingFor(pairingId) {
+  return (
+    PAIRINGS.find((p) => p.id === pairingId) || { id: pairingId, groups: ['?', '?'], lifts: [] }
+  );
+}
+
+// ---------------------------------------------------------------------------
 // orderedWeek: rec slots first (in original relative order), then extra
 // slots (in original relative order), numbered 1-based.
 // ---------------------------------------------------------------------------
@@ -67,7 +79,7 @@ export function orderedWeek(slots) {
     pairingId: slot.pairingId,
     tier: slot.tier,
     done: Boolean(slot.doneSessionId),
-    pairing: PAIRINGS.find((p) => p.id === slot.pairingId),
+    pairing: pairingFor(slot.pairingId),
   }));
 }
 

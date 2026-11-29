@@ -25,6 +25,7 @@ import {
   completeSession,
   setCardioMachine,
   recomputeRows,
+  summaryFromSession,
 } from '../src/session.js';
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -627,4 +628,24 @@ test('completeSession: finishSession then applyProgression -- every set hit step
   assert.equal(result.live, null);
   assert.equal(result.week.slots[3].doneSessionId, result.sessions[0].id);
   assert.equal(result.adjusts['barbell-bench-press'], 5);
+});
+
+// ---------------------------------------------------------------------------
+// Unknown pairingId tolerance (finding 2).
+// ---------------------------------------------------------------------------
+
+test('summaryFromSession: an unknown pairingId reads "Unknown workout" instead of throwing', () => {
+  const session = {
+    id: 's-x',
+    startedAt: 1000,
+    endedAt: 2000,
+    pairingId: 'legs-and-vibes',
+    slotIndex: 0,
+    programVersion: 1,
+    status: 'partial',
+    cards: [],
+    sets: [],
+    cardio: { machine: 'treadmill', minutes: 0 },
+  };
+  assert.equal(summaryFromSession(session).pairingLabel, 'Unknown workout');
 });

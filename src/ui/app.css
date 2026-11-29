@@ -1345,3 +1345,40 @@
   margin-top: 8px;
   font-size: var(--fs-14);
 }
+
+/* ---------- Recovery screen ----------
+   Last resort when a screen's render throws on data this build cannot
+   handle: say what broke, let Henry get the JSON out, and make erasing
+   take two deliberate taps. */
+
+.recover {
+  padding: 24px 0;
+}
+
+.recover-head {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-34);
+  color: var(--text);
+  margin: 0 0 8px;
+}
+
+.recover-msg {
+  font-size: var(--fs-14);
+  margin: 0 0 20px;
+  word-break: break-word;
+}
+
+.recover .link-block {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-17);
+}
+
+.recover-text:not(:empty) {
+  margin-top: 16px;
+}

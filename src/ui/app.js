@@ -1,4 +1,4 @@
-import { load } from '../schema.js';
+import { load, STORAGE_KEY } from '../schema.js';
 import { ensureWeek } from '../week.js';
 import { reconcileLive, startSession } from '../session.js';
 import { createStore } from '../store.js';
@@ -6,8 +6,9 @@ import { renderHome, bindHome } from './home.js';
 import { renderSession, bindSession } from './session.js';
 import { renderMaxes, bindMaxes } from './maxes.js';
 import { renderEditWeek, bindEditWeek } from './editweek.js';
-import { renderHistory, bindHistory } from './history.js';
-import { offAll } from './dom.js';
+import { renderHistory, bindHistory, runExport } from './history.js';
+import { serialize, exportFilename } from '../export.js';
+import { h, on, offAll } from './dom.js';
 import { acquire, release } from './wakelock.js';
 import { warmUrls } from '../warm.js';
 
@@ -26,6 +27,47 @@ const SCREENS = {
 function screenFromHash() {
   const name = location.hash.replace(/^#/, '');
   return SCREENS[name] ? name : 'home';
+}
+
+// ---------------------------------------------------------------------------
+// Recovery screen. Data this build cannot render (a foreign import, a
+// pairing id from a newer build) used to throw inside render and leave a
+// blank screen on every boot, with no way to get the data back out.
+// `migrate` repairs what it can; this is the last resort for what it
+// cannot: say what broke, hand over the JSON, and offer a deliberate
+// two-tap erase.
+// ---------------------------------------------------------------------------
+function renderRecovery(root, store, err) {
+  const message = (err && err.message) || String(err);
+
+  root.innerHTML = h`<div class="recover">
+    <h2 class="recover-head">Something went wrong</h2>
+    <p class="recover-msg muted">${message}</p>
+    <button type="button" class="btn-primary" data-recover-export>Export JSON</button>
+    <button type="button" class="link-block" data-recover-reset>Reset app data</button>
+    <div class="recover-text"></div>
+  </div>`;
+  offAll(root);
+
+  on(root, '[data-recover-export]', 'click', () => {
+    runExport(serialize(store.get()), exportFilename(new Date()), (text) => {
+      const box = root.querySelector('.recover-text');
+      if (box) {
+        box.innerHTML = h`<textarea readonly class="hist-textarea">${text}</textarea>`;
+      }
+    });
+  });
+
+  let armed = false;
+  on(root, '[data-recover-reset]', 'click', (evt, el) => {
+    if (!armed) {
+      armed = true;
+      el.textContent = 'Tap again to erase everything';
+      return;
+    }
+    localStorage.removeItem(STORAGE_KEY);
+    location.reload();
+  });
 }
 
 function createNav(store, root) {
@@ -54,9 +96,15 @@ function createNav(store, root) {
   function renderCurrent() {
     const state = store.get();
     const screen = SCREENS[nav.current.screen] ? nav.current.screen : 'home';
-    root.innerHTML = SCREENS[screen].render(state, nav.current.params);
-    offAll(root);
-    SCREENS[screen].bind(root, store, nav);
+
+    try {
+      root.innerHTML = SCREENS[screen].render(state, nav.current.params);
+      offAll(root);
+      SCREENS[screen].bind(root, store, nav);
+    } catch (err) {
+      renderRecovery(root, store, err);
+      return;
+    }
 
     if (screen !== previousScreen) {
       if (screen === 'session') {

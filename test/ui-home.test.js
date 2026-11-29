@@ -73,3 +73,22 @@ test('renderHome: with no done slots, shows 0 OF 4 DONE', () => {
   const html = renderHome(state);
   assert.ok(html.includes('0 OF 4 DONE'));
 });
+
+test('renderHome: a slot with an unknown pairingId renders instead of throwing', () => {
+  const state = defaultState(new Date(2026, 10, 30));
+  const broken = {
+    ...state,
+    week: {
+      key: '2026-W49',
+      slots: state.week.slots.map((slot, i) =>
+        i === 0 ? { ...slot, pairingId: 'legs-and-vibes' } : slot
+      ),
+    },
+  };
+
+  let html;
+  assert.doesNotThrow(() => {
+    html = renderHome(broken, {});
+  });
+  assert.ok(html.includes('?'), 'the unknown pairing renders a ? placeholder');
+});

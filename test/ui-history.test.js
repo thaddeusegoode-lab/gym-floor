@@ -223,3 +223,20 @@ test('maxTrend: against the two hand-built sessions, returns two points oldest f
     { at: sessionB.endedAt, weight: 175 },
   ]);
 });
+
+test('renderHistory: a session with an unknown pairingId renders instead of throwing', () => {
+  const broken = {
+    ...defaultState(),
+    sessions: [{ ...sessionA, pairingId: 'legs-and-vibes' }],
+  };
+
+  let html;
+  assert.doesNotThrow(() => {
+    html = renderHistory(broken, {});
+  });
+  assert.ok(html.includes('Unknown workout'));
+
+  assert.doesNotThrow(() =>
+    renderHistory(withHistoryUi(broken, { session: 's-a' }), {})
+  );
+});

@@ -542,8 +542,14 @@ export function lastSets(state, slug) {
 // Session summaries (Done screen)
 // ---------------------------------------------------------------------------
 
+// A session record keeps the pairingId it ran, and nothing repairs that
+// later: an imported session (or one from a build with pairings this one
+// does not have) must still render a History row.
 function pairingLabelFor(pairingId) {
   const pairing = PAIRINGS.find((p) => p.id === pairingId);
+  if (!pairing) {
+    return 'Unknown workout';
+  }
   return `${pairing.groups[0]} + ${pairing.groups[1]}`;
 }
 

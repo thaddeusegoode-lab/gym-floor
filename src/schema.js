@@ -1,7 +1,10 @@
-import { DEFAULT_WEEK, PROGRAM_VERSION } from './program.js';
+import { DEFAULT_WEEK, PAIRING_IDS, PROGRAM_VERSION } from './program.js';
 
 export const SCHEMA_V = 1;
-const STORAGE_KEY = 'gym-floor';
+
+// Exported so the app shell's recovery screen can clear exactly this key
+// without hard-coding the string a second time.
+export const STORAGE_KEY = 'gym-floor';
 
 /**
  * Returns the default state object for a new user.
@@ -44,10 +47,28 @@ export function defaultState(now = new Date()) {
 }
 
 /**
+ * Clones a stored slot, replacing a `pairingId` this build does not know
+ * with the default week's pairing (and tier) for that position.
+ *
+ * An unknown id is not hypothetical: an import, a hand-edited export, or a
+ * state written by a newer build can carry one, and it used to throw deep
+ * inside `orderedWeek`/`pairingLabelFor` -- after the import had already
+ * been persisted, so every later boot rendered nothing.
+ */
+function migrateSlot(slot, index) {
+  const fallback = DEFAULT_WEEK[index % DEFAULT_WEEK.length];
+  if (PAIRING_IDS.includes(slot.pairingId)) {
+    return { ...slot };
+  }
+  return { ...slot, pairingId: fallback.pairingId, tier: fallback.tier };
+}
+
+/**
  * Migrates raw stored data to the current schema version.
  * Throws Error('newer-version') if the stored version is newer than SCHEMA_V.
- * Fills missing keys from defaultState, with nested week.slots merged properly.
- * Never mutates the input raw object.
+ * Fills missing keys from defaultState, with nested week.slots merged properly
+ * (each slot cloned and its pairingId validated against PAIRING_IDS).
+ * Never mutates the input raw object, and never aliases any part of it.
  *
  * @param {object} raw - Raw state object (possibly from storage, possibly outdated)
  * @returns {object} Migrated state object
@@ -60,13 +81,12 @@ export function migrate(raw) {
   const defaults = defaultState();
   const result = { ...defaults, ...raw, v: SCHEMA_V };
 
-  // Merge week: if week exists in raw, use it but fill in missing slots
+  // Merge week: keep the stored key, fill slots from the default week when
+  // they are missing, and clone + validate them when they are present (so
+  // `result` never shares slot objects with `raw`).
   if (raw.week) {
-    result.week = { ...defaults.week, ...raw.week };
-    // If raw.week has slots, use them; otherwise fill from default
-    if (raw.week.slots) {
-      result.week.slots = raw.week.slots;
-    }
+    const slots = Array.isArray(raw.week.slots) ? raw.week.slots : defaults.week.slots;
+    result.week = { ...defaults.week, ...raw.week, slots: slots.map(migrateSlot) };
   }
 
   return result;

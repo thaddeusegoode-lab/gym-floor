@@ -149,3 +149,66 @@ test('save(storage, state) writes state to storage with correct key', () => {
   const saved = JSON.parse(storage.getItem('gym-floor'));
   assert.equal(saved.v, SCHEMA_V);
 });
+
+// ---------------------------------------------------------------------------
+// Foreign/corrupt data must not brick the install: an unknown pairingId
+// threw in orderedWeek and pairingLabelFor, and import persists before
+// rendering, so every later boot rendered nothing at all.
+// ---------------------------------------------------------------------------
+
+test('migrate: an unknown pairingId falls back to the default week slot (pairing and tier)', () => {
+  const raw = {
+    v: 1,
+    week: {
+      key: '2026-W49',
+      slots: [
+        { pairingId: 'legs-and-vibes', tier: 'extra', doneSessionId: 'sX' },
+        ...DEFAULT_WEEK.slice(1).map((s) => ({ ...s, doneSessionId: null })),
+      ],
+    },
+  };
+  const result = migrate(raw);
+
+  assert.equal(result.week.slots[0].pairingId, DEFAULT_WEEK[0].pairingId);
+  assert.equal(result.week.slots[0].tier, DEFAULT_WEEK[0].tier);
+  // The rest of the slot is kept as stored.
+  assert.equal(result.week.slots[0].doneSessionId, 'sX');
+  assert.equal(result.week.slots[1].pairingId, DEFAULT_WEEK[1].pairingId);
+});
+
+test('migrate: a known pairingId and tier are left exactly as stored', () => {
+  const raw = {
+    v: 1,
+    week: {
+      key: '2026-W49',
+      slots: DEFAULT_WEEK.map((s, i) => ({
+        pairingId: s.pairingId,
+        tier: i === 0 ? 'extra' : s.tier,
+        doneSessionId: null,
+      })),
+    },
+  };
+  const result = migrate(raw);
+
+  assert.equal(result.week.slots[0].pairingId, DEFAULT_WEEK[0].pairingId);
+  assert.equal(result.week.slots[0].tier, 'extra');
+});
+
+test('migrate: never aliases raw.week.slots or the slot objects inside it', () => {
+  const raw = {
+    v: 1,
+    week: {
+      key: '2026-W49',
+      slots: DEFAULT_WEEK.map((s) => ({ ...s, doneSessionId: null })),
+    },
+  };
+  const result = migrate(raw);
+
+  assert.notEqual(result.week.slots, raw.week.slots, 'slots array must be cloned');
+  assert.notEqual(result.week.slots[0], raw.week.slots[0], 'each slot must be cloned');
+
+  result.week.slots[0].tier = 'extra';
+  result.week.slots.push({ pairingId: 'chest-back', tier: 'extra', doneSessionId: null });
+  assert.equal(raw.week.slots[0].tier, DEFAULT_WEEK[0].tier);
+  assert.equal(raw.week.slots.length, 7);
+});

@@ -3,7 +3,8 @@
 // is Task 11's.
 
 import { h, raw, on } from './dom.js';
-import { LIFTS, CORE, PAIRINGS } from '../program.js';
+import { LIFTS, CORE } from '../program.js';
+import { pairingFor } from '../week.js';
 import {
   activeRow,
   checkRow,
@@ -47,7 +48,7 @@ function progressStrip(state, card, cardIndex) {
     return `Core · ${n}`;
   }
 
-  const pairing = PAIRINGS.find((p) => p.id === state.live.pairingId);
+  const pairing = pairingFor(state.live.pairingId);
   const groups = `${pairing.groups[0]} + ${pairing.groups[1]}`;
   const suffix = card.type === 'superset' ? ' · Superset' : '';
   return `${groups} · ${n}${suffix}`;
