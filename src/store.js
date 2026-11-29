@@ -29,11 +29,17 @@ export function createStore(initial, { storage }) {
     save(storage, next);
     current = next;
     notifying = true;
-    const snapshot = subscribers.slice();
-    for (const cb of snapshot) {
-      cb(current);
+    try {
+      const snapshot = subscribers.slice();
+      for (const cb of snapshot) {
+        cb(current);
+      }
+    } finally {
+      // A subscriber that throws (a render blowing up on bad data, say)
+      // must not leave `notifying` true: that would make every later set()
+      // queue forever and the app would silently stop updating.
+      notifying = false;
     }
-    notifying = false;
   }
 
   return {
@@ -66,10 +72,23 @@ export function createStore(initial, { storage }) {
         queue.push(fn);
         return;
       }
-      runRound(fn);
-      while (queue.length > 0) {
-        const queuedFn = queue.shift();
-        runRound(queuedFn);
+      try {
+        runRound(fn);
+      } finally {
+        // Drain in `finally` so a throwing subscriber cannot strand the
+        // updates its own round queued -- they would otherwise replay on
+        // an unrelated later set(). A queued round that throws must not
+        // stop the drain either, so each is isolated here; the error from
+        // the original round is the one that propagates.
+        while (queue.length > 0) {
+          const queuedFn = queue.shift();
+          try {
+            runRound(queuedFn);
+          } catch {
+            // Keep draining; a half-drained queue is worse than a lost
+            // error from a round nobody is awaiting.
+          }
+        }
       }
     },
 

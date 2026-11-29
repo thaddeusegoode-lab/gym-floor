@@ -227,3 +227,70 @@ test('unsubscribing a later subscriber mid-round does not skip it for the curren
   store.set((current) => ({ ...current, cardioMachine: 'treadmill' }));
   assert.equal(bCallCount, 1);
 });
+
+// ---------------------------------------------------------------------------
+// A throwing subscriber must not wedge the store: without try/finally,
+// `notifying` stayed true forever and every later set() only queued.
+// ---------------------------------------------------------------------------
+
+test('a subscriber that throws once does not stop later sets from notifying', () => {
+  const storage = {
+    getItem: () => null,
+    setItem: () => {},
+  };
+  const store = createStore(defaultState(), { storage });
+
+  let throwNext = true;
+  store.subscribe(() => {
+    if (throwNext) {
+      throwNext = false;
+      throw new Error('render blew up');
+    }
+  });
+
+  const seen = [];
+  store.subscribe((state) => {
+    seen.push(state.cardioMachine);
+  });
+
+  assert.throws(() => store.set((s) => ({ ...s, cardioMachine: 'bike' })), {
+    message: 'render blew up',
+  });
+
+  store.set((s) => ({ ...s, cardioMachine: 'stairs' }));
+
+  assert.deepEqual(seen, ['stairs']);
+  assert.equal(store.get().cardioMachine, 'stairs');
+});
+
+test('an update queued by a subscriber still drains when a later subscriber throws', () => {
+  const storage = {
+    getItem: () => null,
+    setItem: () => {},
+  };
+  const store = createStore(defaultState(), { storage });
+
+  let queuedOnce = false;
+  store.subscribe(() => {
+    if (!queuedOnce) {
+      queuedOnce = true;
+      store.set((s) => ({ ...s, cardioMachine: 'elliptical' }));
+    }
+  });
+
+  let throwNext = true;
+  store.subscribe(() => {
+    if (throwNext) {
+      throwNext = false;
+      throw new Error('render blew up');
+    }
+  });
+
+  assert.throws(() => store.set((s) => ({ ...s, cardioMachine: 'bike' })), {
+    message: 'render blew up',
+  });
+
+  // The reentrant update was not stranded in the queue waiting for an
+  // unrelated later set() to replay it.
+  assert.equal(store.get().cardioMachine, 'elliptical');
+});
