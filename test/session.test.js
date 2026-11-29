@@ -649,3 +649,102 @@ test('summaryFromSession: an unknown pairingId reads "Unknown workout" instead o
   };
   assert.equal(summaryFromSession(session).pairingLabel, 'Unknown workout');
 });
+
+// ---------------------------------------------------------------------------
+// reconcileLive across a week rollover (finding 4). It used to pass
+// lastTouchedAt as `now` into finishSession, so ensureWeek re-keyed the
+// week back to the stale session's week and progression never ran.
+// ---------------------------------------------------------------------------
+
+test('reconcileLive: a stale session closed after the week rolled over keeps the NEW week key', () => {
+  const touchedAt = new Date(2026, 10, 29, 22, 0, 0).getTime(); // Sun Nov 29 2026 22:00 local
+  const bootAt = new Date(2026, 10, 30, 8, 0, 0).getTime(); // Mon Nov 30 2026 08:00 local
+  const staleKey = weekKey(new Date(touchedAt));
+  const newKey = weekKey(new Date(bootAt));
+  assert.notEqual(staleKey, newKey); // sanity: the rollover actually happened
+
+  let state = startSession(defaultState(), 3, touchedAt);
+  state = checkEveryRow(state);
+  state = finishCardio(state, touchedAt);
+  state = touch(state, touchedAt);
+
+  const result = reconcileLive(state, bootAt);
+
+  assert.equal(result.live, null);
+  assert.equal(result.week.key, newKey, 'the week must not regress to the stale session key');
+  assert.equal(result.sessions.at(-1).endedAt, touchedAt, 'closed at lastTouchedAt');
+});
+
+test('reconcileLive: a stale session that qualifies as done still applies progression', () => {
+  const touchedAt = new Date(2026, 10, 29, 22, 0, 0).getTime();
+  const bootAt = new Date(2026, 10, 30, 8, 0, 0).getTime();
+
+  let state = startSession(defaultState(), 3, touchedAt);
+  state = checkEveryRow(state);
+  state = finishCardio(state, touchedAt);
+  state = touch(state, touchedAt);
+
+  const result = reconcileLive(state, bootAt);
+
+  assert.equal(result.sessions.at(-1).status, 'done');
+  assert.equal(
+    result.adjusts['barbell-bench-press'],
+    LIFTS['barbell-bench-press'].step,
+    'every bench set hit, so the earned offset rises one step'
+  );
+});
+
+test('reconcileLive: a stale session never marks a slot in the NEW week', () => {
+  const touchedAt = new Date(2026, 10, 29, 22, 0, 0).getTime();
+  const bootAt = new Date(2026, 10, 30, 8, 0, 0).getTime();
+
+  let state = startSession(defaultState(), 3, touchedAt);
+  state = checkEveryRow(state);
+  state = finishCardio(state, touchedAt);
+  state = touch(state, touchedAt);
+
+  const result = reconcileLive(state, bootAt);
+
+  assert.equal(
+    result.week.slots[3].doneSessionId,
+    null,
+    'the session belonged to last week; this week starts clean'
+  );
+});
+
+test('reconcileLive: inside the same week a stale done session marks the slot as before', () => {
+  const touchedAt = new Date(2026, 10, 30, 8, 0, 0).getTime(); // Mon Nov 30 08:00
+  const bootAt = new Date(2026, 10, 30, 20, 0, 0).getTime(); // Mon Nov 30 20:00, 12h later
+
+  let state = startSession(defaultState(), 3, touchedAt);
+  state = checkEveryRow(state);
+  state = finishCardio(state, touchedAt);
+  state = touch(state, touchedAt);
+
+  const result = reconcileLive(state, bootAt);
+
+  assert.equal(result.sessions.at(-1).status, 'done');
+  assert.equal(result.week.slots[3].doneSessionId, result.sessions.at(-1).id);
+});
+
+test('reconcileLive: a stale partial session applies no progression', () => {
+  const touchedAt = new Date(2026, 10, 30, 8, 0, 0).getTime();
+  const bootAt = new Date(2026, 10, 30, 20, 0, 0).getTime();
+
+  let state = startSession(defaultState(), 3, touchedAt);
+  state = checkRow(state, 0, 0, touchedAt);
+  state = touch(state, touchedAt);
+
+  const result = reconcileLive(state, bootAt);
+
+  assert.equal(result.sessions.at(-1).status, 'partial');
+  assert.deepEqual(result.adjusts, {});
+});
+
+test('finishSession: an explicit endedAt is used for the session record', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkRow(state, 0, 0, NOW + 100);
+  const result = finishSession(state, NOW + 5000, NOW + 2000);
+
+  assert.equal(result.sessions[0].endedAt, NOW + 2000);
+});

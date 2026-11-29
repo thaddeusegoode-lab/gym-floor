@@ -408,18 +408,21 @@ function flattenSets(live, now) {
  *
  * @param {object} state
  * @param {number} now - ms timestamp
+ * @param {number} [endedAt=now] - when the session actually ended, if that
+ *   is not `now` (a stale session closes at its last-touched time, but the
+ *   week still has to be keyed off the real `now`)
  */
-export function finishSession(state, now) {
+export function finishSession(state, now, endedAt = now) {
   const ensured = ensureWeek(state, new Date(now));
   const live = ensured.live;
-  const sets = flattenSets(live, now);
+  const sets = flattenSets(live, endedAt);
   const status = live.cards.every(cardDone) ? 'done' : 'partial';
   const cardioCard = live.cards.find((c) => c.type === 'cardio');
 
   const session = {
     id: live.id,
     startedAt: live.startedAt,
-    endedAt: now,
+    endedAt,
     pairingId: live.pairingId,
     slotIndex: live.slotIndex,
     programVersion: live.programVersion,
@@ -469,17 +472,47 @@ export function completeSession(state, now) {
 
 /**
  * If the live session has gone stale (untouched for more than 6 hours),
- * closes it out as a partial session at the last-touched time. Otherwise
- * returns `state` unchanged.
+ * closes it out at its last-touched time. Otherwise returns `state`
+ * unchanged.
+ *
+ * The week is keyed off the real `now`, not the stale session's last touch:
+ * passing `lastTouchedAt` as `now` made `ensureWeek` re-key the week back
+ * to the session's (possibly previous) week, undoing the Monday reset on
+ * the first boot of a new week.
+ *
+ * A stale session that still qualifies as `done` earns its progression
+ * (same semantics as `completeSession`), but it never marks a slot in a
+ * week it did not belong to -- after a rollover the new week starts clean.
+ *
+ * @param {object} state
+ * @param {number} now - ms timestamp
  */
 export function reconcileLive(state, now) {
   if (!state.live) {
     return state;
   }
-  if (now - state.live.lastTouchedAt > RECONCILE_MS) {
-    return finishSession(state, state.live.lastTouchedAt);
+  if (now - state.live.lastTouchedAt <= RECONCILE_MS) {
+    return state;
   }
-  return state;
+
+  const { lastTouchedAt, weekKey: staleWeekKey } = state.live;
+  const ensured = ensureWeek(state, new Date(now));
+  const rolledOver = ensured.week.key !== staleWeekKey;
+
+  let next = finishSession(ensured, now, lastTouchedAt);
+  const session = next.sessions.at(-1);
+
+  if (rolledOver) {
+    // The session belonged to the old week; restore this week's (reset)
+    // slots so it cannot mark one of them done.
+    next = { ...next, week: { ...next.week, slots: ensured.week.slots } };
+  }
+
+  if (session.status === 'done') {
+    next = applyProgression(next, session);
+  }
+
+  return next;
 }
 
 /**
