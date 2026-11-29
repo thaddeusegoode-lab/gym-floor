@@ -1,8 +1,9 @@
-import { describe, it } from 'node:test';
+import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIFTS } from '../src/program.js';
 import { roundStep } from '../src/percent.js';
 import { resolveMax, setMax, nudgeMax, estimateFor } from '../src/maxes.js';
+import { defaultState } from '../src/schema.js';
 
 describe('maxes', () => {
   describe('resolveMax', () => {
@@ -171,4 +172,12 @@ describe('maxes', () => {
       assert.equal(result, expected);
     });
   });
+});
+
+test('nudgeMax: floors at the lift min, not at one step', () => {
+  let state = defaultState();
+  for (let i = 0; i < 60; i++) {
+    state = nudgeMax(state, 'barbell-bench-press', -1);
+  }
+  assert.equal(resolveMax(state, 'barbell-bench-press').max, LIFTS['barbell-bench-press'].min);
 });

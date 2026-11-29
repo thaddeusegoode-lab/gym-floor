@@ -33,7 +33,13 @@ function makeRow({ exerciseId, setIndex, label, prescribedWeight, prescribedReps
 function liftWeight(state, exerciseId, reps) {
   const lift = LIFTS[exerciseId];
   const { max } = resolveMax(state, exerciseId);
-  return workingWeight({ max, reps, step: lift.step, adjust: state.adjusts[exerciseId] || 0 });
+  return workingWeight({
+    max,
+    reps,
+    step: lift.step,
+    adjust: state.adjusts[exerciseId] || 0,
+    min: lift.min,
+  });
 }
 
 function buildLiftCard(state, liftSpec) {
@@ -249,8 +255,9 @@ export function nudgeRow(state, cardIndex, rowIndex, field, delta) {
     if (row.weight === null) {
       return state;
     }
-    const step = LIFTS[row.exerciseId].step;
-    const next = Math.max(step, row.weight + step * delta);
+    const { step, min } = LIFTS[row.exerciseId];
+    // Floor at the lightest the equipment loads to, not at one step.
+    const next = Math.max(min, row.weight + step * delta);
     return updateLiveCard(state, cardIndex, (c) => ({
       ...c,
       rows: c.rows.map((r, ri) => (ri === rowIndex ? { ...r, weight: next } : r)),
@@ -577,7 +584,13 @@ export function recomputeRows(state, slug) {
       if (row.exerciseId !== slug || row.checked) {
         return row;
       }
-      const weight = workingWeight({ max, reps: row.prescribedReps, step: lift.step, adjust });
+      const weight = workingWeight({
+        max,
+        reps: row.prescribedReps,
+        step: lift.step,
+        adjust,
+        min: lift.min,
+      });
       return { ...row, prescribedWeight: weight, weight };
     });
     return { ...card, rows };

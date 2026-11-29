@@ -49,8 +49,8 @@ function prescriptionFor(state, slug) {
 
 function previewLine(state, slug, candidate) {
   const { sets, reps } = prescriptionFor(state, slug);
-  const step = LIFTS[slug].step;
-  const w = workingWeight({ max: candidate, reps, step, adjust: 0 });
+  const { step, min } = LIFTS[slug];
+  const w = workingWeight({ max: candidate, reps, step, adjust: 0, min });
   const pct = Math.round(PCT[reps] * 100);
   return `Today: ${sets} × ${reps} at ${w} lb (${pct}%)`;
 }
@@ -402,8 +402,8 @@ export function bindMaxes(root, store, nav) {
     const dir = Number(el.dataset.val);
     store.set((s) => {
       const slug = currentSlug(s);
-      const step = LIFTS[slug].step;
-      const next = Math.max(step, s.ui.maxes.value + dir * step);
+      const { step, min } = LIFTS[slug];
+      const next = Math.max(min, s.ui.maxes.value + dir * step);
       return setUiMaxes(s, { value: next });
     });
   });
@@ -417,8 +417,8 @@ export function bindMaxes(root, store, nav) {
     const dir = Number(el.dataset.weight);
     store.set((s) => {
       const slug = currentSlug(s);
-      const step = LIFTS[slug].step;
-      const next = Math.max(step, s.ui.maxes.weight + dir * step);
+      const { step, min } = LIFTS[slug];
+      const next = Math.max(min, s.ui.maxes.weight + dir * step);
       return setUiMaxes(s, { weight: next });
     });
   });

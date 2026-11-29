@@ -179,3 +179,37 @@ test('every figure id used by LIFTS and CORE has a downloaded file and an exerci
     assert.ok(exercises[id].name, `exercises.json entry for ${id} missing name`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Per-lift minimum loadable weight (finding 8). Without one, a percentage
+// of a small estimated max could prescribe a weight the equipment cannot
+// hold -- barbell-skull-crusher came out at 35 lb on a 45 lb bar.
+// ---------------------------------------------------------------------------
+
+const MIN_BY_EQUIPMENT = {
+  barbell: 45,
+  'smith machine': 15,
+  'ez bar': 20,
+  dumbbell: 5,
+  cable: 10,
+  'selectorized machine': 10,
+  'leg press': 45,
+  'hack squat': 45,
+};
+
+test('every lift declares a numeric min that matches its equipment', () => {
+  for (const [slug, lift] of Object.entries(LIFTS)) {
+    assert.equal(typeof lift.min, 'number', `${slug} needs a numeric min`);
+    assert.equal(
+      lift.min,
+      MIN_BY_EQUIPMENT[lift.equipment],
+      `${slug} (${lift.equipment}) min should be ${MIN_BY_EQUIPMENT[lift.equipment]}`
+    );
+  }
+});
+
+test('every lift min is at least its step, so a nudge can never land below it', () => {
+  for (const [slug, lift] of Object.entries(LIFTS)) {
+    assert.ok(lift.min >= lift.step, `${slug}: min ${lift.min} < step ${lift.step}`);
+  }
+});

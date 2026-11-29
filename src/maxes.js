@@ -93,7 +93,8 @@ export function setMax(state, slug, max) {
 
 /**
  * Nudges a max by a number of steps (can be negative).
- * Floors the new max at one step (never goes below step).
+ * Floors the new max at the lift's `min` -- the lightest the equipment
+ * loads to, so no percentage of it can ever be unloadable.
  * Marks the lift as user-entered.
  *
  * @param {object} state - Current state
@@ -105,6 +106,6 @@ export function nudgeMax(state, slug, deltaSteps) {
   const lift = LIFTS[slug];
   const current = resolveMax(state, slug).max;
   const delta = deltaSteps * lift.step;
-  const next = Math.max(lift.step, current + delta);
+  const next = Math.max(lift.min, current + delta);
   return setMax(state, slug, next);
 }

@@ -245,19 +245,20 @@ test('nudgeRow: reps on a checked row changes reps and leaves prescribedReps', (
   assert.equal(row.prescribedReps, checked.live.cards[0].rows[0].prescribedReps);
 });
 
-test('nudgeRow: weight moves by the lift step and floors at one step', () => {
+test('nudgeRow: weight moves by the lift step and floors at the lift min', () => {
   const state = startSession(defaultState(), 3, NOW);
   const row0 = state.live.cards[0].rows[0];
-  const step = LIFTS[row0.exerciseId].step;
+  const { step, min } = LIFTS[row0.exerciseId];
   const up = nudgeRow(state, 0, 0, 'weight', 1);
   assert.equal(up.live.cards[0].rows[0].weight, row0.weight + step);
 
-  // Drive weight down far below one step; it should floor at `step`.
+  // Drive weight down hard; it floors at the lightest the bar can be
+  // loaded to (finding 8), not at one step.
   let s = state;
   for (let i = 0; i < 100; i++) {
     s = nudgeRow(s, 0, 0, 'weight', -1);
   }
-  assert.equal(s.live.cards[0].rows[0].weight, step);
+  assert.equal(s.live.cards[0].rows[0].weight, min);
 });
 
 test('nudgeRow: reps floors at 1', () => {
@@ -855,4 +856,58 @@ test('summaryFromSession: tallies sets and pounds moved from `sets`, not from ca
   assert.equal(summary.sets, expectedSets);
   assert.equal(summary.lbMoved, expectedLb);
   assert.equal(summary.durationMs, session.endedAt - session.startedAt);
+});
+
+// ---------------------------------------------------------------------------
+// Per-lift minimum loadable weight (finding 8).
+// ---------------------------------------------------------------------------
+
+test('buildCards: with default maxes no lift row prescribes below that lift min', () => {
+  const state = defaultState();
+  for (const pairing of PAIRINGS) {
+    const cards = buildCards(state, pairing.id);
+    for (const card of cards) {
+      if (card.type !== 'lift' && card.type !== 'superset') continue;
+      for (const row of card.rows) {
+        const min = LIFTS[row.exerciseId].min;
+        assert.ok(
+          row.prescribedWeight >= min,
+          `${pairing.id}/${row.exerciseId}: ${row.prescribedWeight} < min ${min}`
+        );
+      }
+    }
+  }
+});
+
+test('buildCards: the skull crusher row is at least an empty bar (45 lb)', () => {
+  // chest-triceps' superset B half is barbell-skull-crusher at 12 reps,
+  // which came out at 35 lb off the estimated max before `min` existed.
+  const cards = buildCards(defaultState(), 'chest-triceps');
+  const row = cards[3].rows.find((r) => r.exerciseId === 'barbell-skull-crusher');
+
+  assert.ok(row, 'expected a skull crusher row in the superset');
+  assert.ok(row.prescribedWeight >= 45, `got ${row.prescribedWeight}`);
+});
+
+test('nudgeRow: weight floors at the lift min, not at one step', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  // Walk the skull crusher row down hard; it must stop at 45, not 5.
+  const rowIndex = state.live.cards[3].rows.findIndex(
+    (r) => r.exerciseId === 'barbell-skull-crusher'
+  );
+  for (let i = 0; i < 40; i++) {
+    state = nudgeRow(state, 3, rowIndex, 'weight', -1);
+  }
+
+  assert.equal(state.live.cards[3].rows[rowIndex].weight, LIFTS['barbell-skull-crusher'].min);
+});
+
+test('recomputeRows: a tiny max still prescribes the lift min', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = setMax(state, 'barbell-bench-press', 50);
+  state = recomputeRows(state, 'barbell-bench-press');
+
+  for (const row of state.live.cards[0].rows) {
+    assert.equal(row.prescribedWeight, LIFTS['barbell-bench-press'].min);
+  }
 });

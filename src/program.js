@@ -21,6 +21,22 @@ export const PROGRAM_VERSION = 1;
 // kebab-case slug. `figure` is an id into assets/fig/<figure>.webp and
 // assets/exercises.json (both populated by scripts/fetch-figures.mjs from
 // the upstream AbanoubAmir/open-exercise-figures dataset).
+//
+// `min` is the lightest weight the equipment can actually be loaded to at
+// LA Fitness, by equipment type -- a percentage of a small estimated max
+// would otherwise prescribe a weight that does not exist (the spec's
+// anti-goal: "A prescribed weight the gym's equipment cannot actually
+// load"). Every `min` is at least the lift's `step`, so a nudge can never
+// land below it either.
+//
+//   barbell               45  olympic bar, empty
+//   smith machine         15  counterbalanced carriage, empty
+//   ez bar                20  curl bar, empty
+//   dumbbell               5  lightest pair on the rack (per hand)
+//   cable                 10  lightest plate on the stack
+//   selectorized machine  10  lightest plate on the stack
+//   leg press             45  plate-loaded sled: one 45 is the floor
+//   hack squat            45  plate-loaded sled: one 45 is the floor
 // ---------------------------------------------------------------------------
 export const LIFTS = {
   // --- Anchors ---------------------------------------------------------
@@ -29,6 +45,7 @@ export const LIFTS = {
     group: 'Chest',
     equipment: 'barbell',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '0025',
     estimate: { base: null, ratio: 1 },
@@ -38,6 +55,7 @@ export const LIFTS = {
     group: 'Quads',
     equipment: 'barbell',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '0043',
     estimate: { base: null, ratio: 1 },
@@ -49,6 +67,7 @@ export const LIFTS = {
     group: 'Chest',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     figure: '0314',
     // Spec example: incline dumbbell per hand runs about 0.38x bench.
@@ -59,6 +78,7 @@ export const LIFTS = {
     group: 'Chest',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0227',
     // Single-joint fly on a cable stack; well under pressing loads.
@@ -69,6 +89,7 @@ export const LIFTS = {
     group: 'Chest',
     equipment: 'smith machine',
     step: 5,
+    min: 15,
     perHand: false,
     figure: '0748',
     // Fixed bar path removes stabilizer demand but it's still a two-hand
@@ -80,6 +101,7 @@ export const LIFTS = {
     group: 'Chest',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     figure: '0289',
     // Flat angle favors pec major slightly more than incline, hence a
@@ -93,6 +115,7 @@ export const LIFTS = {
     group: 'Triceps',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0241',
     // Isolation pushdown; scales with overall pressing strength.
@@ -103,6 +126,7 @@ export const LIFTS = {
     group: 'Triceps',
     equipment: 'barbell',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '0060',
     // Elbow-limited lying extension; lighter than the pushdown equivalent.
@@ -113,6 +137,7 @@ export const LIFTS = {
     group: 'Triceps',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: false, // dumbbell lifts are per hand unless one dumbbell is held two-handed
     figure: '0430',
     // Long lever arm overhead; single light dumbbell held two-handed.
@@ -125,6 +150,7 @@ export const LIFTS = {
     group: 'Back',
     equipment: 'barbell',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '0027',
     // Spec example: barbell row runs about 0.75x bench.
@@ -135,6 +161,7 @@ export const LIFTS = {
     group: 'Back',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '2330',
     // Vertical pull on a cable stack, close to horizontal row strength.
@@ -145,6 +172,7 @@ export const LIFTS = {
     group: 'Back',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0861',
     // Seated row drops the bent-over stabilizer demand of a barbell row.
@@ -155,6 +183,7 @@ export const LIFTS = {
     group: 'Back',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     figure: '0292',
     // Single-arm, supported row; per-hand load is naturally lighter than
@@ -168,6 +197,7 @@ export const LIFTS = {
     group: 'Biceps',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     figure: '0294',
     // Small isolation muscle; light per-hand load.
@@ -178,6 +208,7 @@ export const LIFTS = {
     group: 'Biceps',
     equipment: 'ez bar',
     step: 5,
+    min: 20,
     perHand: false,
     figure: '0447',
     // Two-hand bar curl, roughly double the single-dumbbell load plus
@@ -189,6 +220,7 @@ export const LIFTS = {
     group: 'Biceps',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0868',
     // Two-hand cable bar curl; similar load to EZ bar but constant
@@ -200,6 +232,7 @@ export const LIFTS = {
     group: 'Biceps',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     // Upstream figure 0313 (standing hammer curl) is a byte-identical
     // animation to 0294 (standard dumbbell curl), used elsewhere in this
@@ -216,6 +249,7 @@ export const LIFTS = {
     group: 'Quads',
     equipment: 'hack squat',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '0743',
     // Plate-loaded sled fixes the bar path and supports the back, so
@@ -227,6 +261,7 @@ export const LIFTS = {
     group: 'Quads',
     equipment: 'leg press',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '0739',
     // Spec example: leg press runs about 1.8x squat.
@@ -237,6 +272,7 @@ export const LIFTS = {
     group: 'Quads',
     equipment: 'selectorized machine',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0585',
     // Single-joint knee extension, no hip drive; lighter relative load.
@@ -249,6 +285,7 @@ export const LIFTS = {
     group: 'Hamstrings',
     equipment: 'barbell',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '0085',
     // Spec example: Romanian deadlift runs about 0.90x squat.
@@ -259,6 +296,7 @@ export const LIFTS = {
     group: 'Hamstrings',
     equipment: 'selectorized machine',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0586',
     // Isolated hamstring curl, no hip-extension assistance.
@@ -269,6 +307,7 @@ export const LIFTS = {
     group: 'Hamstrings',
     equipment: 'selectorized machine',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0599',
     // Same isolation as the lying curl, different joint angle.
@@ -281,6 +320,7 @@ export const LIFTS = {
     group: 'Glutes',
     equipment: 'barbell',
     step: 5,
+    min: 45,
     perHand: false,
     figure: '1409',
     // Short range and strong hip-extension leverage let lifters load
@@ -292,6 +332,7 @@ export const LIFTS = {
     group: 'Glutes',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0228',
     // Single-leg cable isolation, much lighter than a bilateral lift.
@@ -304,6 +345,7 @@ export const LIFTS = {
     group: 'Shoulders',
     equipment: 'barbell',
     step: 5,
+    min: 45,
     perHand: false,
     figure: 'pulse-0002',
     // Spec example: overhead press runs about 0.55x bench.
@@ -314,6 +356,7 @@ export const LIFTS = {
     group: 'Shoulders',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     figure: '0334',
     // Light isolation raise with a long lever arm.
@@ -324,6 +367,7 @@ export const LIFTS = {
     group: 'Shoulders',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0178',
     // Same movement pattern on a cable; similarly light.
@@ -334,6 +378,7 @@ export const LIFTS = {
     group: 'Shoulders',
     equipment: 'selectorized machine',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0603',
     // Seated, fixed-path press; a bit easier to load than a standing
@@ -347,6 +392,7 @@ export const LIFTS = {
     group: 'Rear Delts',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0154',
     estimate: { base: 'barbell-bench-press', ratio: 0.12 },
@@ -356,6 +402,7 @@ export const LIFTS = {
     group: 'Rear Delts',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     figure: '0383',
     // Bent-over reverse fly; smallest lever/muscle of the shoulder lifts.
@@ -368,6 +415,7 @@ export const LIFTS = {
     group: 'Calves',
     equipment: 'selectorized machine',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0605',
     // Calves tolerate heavy relative loads thanks to short range and
@@ -379,6 +427,7 @@ export const LIFTS = {
     group: 'Calves',
     equipment: 'selectorized machine',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0594',
     // Seated angle isolates the soleus; generally lighter than standing.
@@ -391,6 +440,7 @@ export const LIFTS = {
     group: 'Core',
     equipment: 'cable',
     step: 10,
+    min: 10,
     perHand: false,
     figure: '0175',
     // Loaded trunk flexion on a cable stack; moderate relative load.
@@ -401,6 +451,7 @@ export const LIFTS = {
     group: 'Core',
     equipment: 'dumbbell',
     step: 5,
+    min: 5,
     perHand: true,
     figure: '0407',
     // Single dumbbell held to the side; light oblique-isolation load.
