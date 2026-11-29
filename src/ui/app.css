@@ -316,6 +316,10 @@ textarea:focus-visible,
   -webkit-overflow-scrolling: touch;
   padding: 4px 18px 12px;
   margin: 0 -18px;
+  /* Mandatory snap measures from the scrollport's edge, not its padding
+     box, so without this it rests with the first card's start on the
+     screen edge -- eating the 18px gutter every other element keeps. */
+  scroll-padding-left: 18px;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
   touch-action: pan-x pan-y;
@@ -511,6 +515,109 @@ button.ew-open {
 .week-foot {
   margin-top: 10px;
   font-size: var(--fs-14);
+}
+
+/* ---------- Session exercise strip (1.2.0) ----------
+   The session's own picker, in the week strip's grammar at a smaller size.
+   Full-bleed under the sticky top bar, with its content held on the 480
+   column by padding (same calc as `.screen-enter > .topbar`) so the row
+   scrolls edge to edge on a wide screen without the first card drifting
+   off the gutter. */
+
+.ex-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  padding: 10px calc(18px + (100% - min(100%, 480px)) / 2) 4px;
+  /* Snap measures from the scrollport's edge, not its padding box: without
+     this the strip rests with card 1 flush to the screen edge. */
+  scroll-padding-left: calc(18px + (100% - min(100%, 480px)) / 2);
+}
+
+.ex-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.ex-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  flex: 0 0 96px;
+  min-height: 66px;
+  scroll-snap-align: start;
+  background: var(--surface);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+/* Same mark as the week strip's `next`: a stronger edge and --text on the
+   number, never an accent border. The card below is the accent's screen. */
+.ex-card.current {
+  border-color: var(--border-strong);
+}
+
+.ex-card.current .workout-num,
+.ex-card.current .ex-label {
+  color: var(--text);
+}
+
+.ex-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-12);
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.ex-state {
+  margin-top: auto;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+
+.ex-state .check {
+  color: var(--done);
+  font-size: var(--fs-17);
+}
+
+.ex-skipped {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+
+/* Finish workout: the way out of a session worked out of order. The card
+   normally owns the screen's bottom padding; when this link follows it,
+   the link owns it instead. A browser without :has() just shows a larger
+   gap above the link -- never a broken layout. */
+.screen-enter:has(.finish-link) .lift-card,
+.screen-enter:has(.finish-link) .cardio-card {
+  padding-bottom: 6px;
+}
+
+.finish-link {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 18px calc(24px + env(safe-area-inset-bottom));
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: var(--fs-14);
+  cursor: pointer;
 }
 
 /* ---------- Lift / superset / core card (Task 10) ---------- */

@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
-import { startSession, summaryFromLive, activeLive } from '../src/session.js';
+import {
+  startSession,
+  summaryFromLive,
+  activeLive,
+  checkRow,
+  skipCard,
+} from '../src/session.js';
 import { renderSession } from '../src/ui/session.js';
 import { patchCardioClock } from '../src/ui/cardio.js';
 
@@ -266,4 +272,164 @@ test('renderSession: cardio shows First time with no logged cardio, and the last
     ],
   };
   assert.ok(renderSession(withHistory, {}).includes('Last time Bike · 15 min'));
+});
+
+// ---------------------------------------------------------------------------
+// Exercise strip (1.2.0). The session screen walked the eight cards in a
+// fixed order; Henry wanted the scrollable header on this page too, so the
+// strip under the top bar is the session's picker -- same grammar as Home's
+// week strip, compact, one card per exercise, any of them tappable.
+// ---------------------------------------------------------------------------
+
+function exStrip(html) {
+  const start = html.indexOf('ex-strip');
+  assert.notEqual(start, -1, 'expected an ex-strip');
+  const end = html.indexOf('</div>', html.indexOf('</button>', start));
+  return html.slice(start, end);
+}
+
+function exCards(html) {
+  return exStrip(html).match(/<button[^>]*class="ex-card[^"]*"[\s\S]*?<\/button>/g) || [];
+}
+
+function exCard(html, cardIndex) {
+  const cards = exCards(html);
+  const match = cards.find((c) => c.includes(`data-card="${cardIndex}"`));
+  assert.ok(match, `expected an ex-card for card ${cardIndex}`);
+  return match;
+}
+
+test('renderSession: the strip is a labelled group of eight ex-cards, each keyed by data-card', () => {
+  const now = Date.now();
+  const html = renderSession(withCardIndex(buildState(now), 0), {});
+
+  assert.ok(html.includes('class="ex-strip" role="group" aria-label="Exercises"'));
+  const cards = exCards(html);
+  assert.equal(cards.length, 8);
+  for (let i = 0; i < 8; i++) {
+    assert.ok(cards[i].includes(`data-card="${i}"`), `card ${i} should carry data-card="${i}"`);
+  }
+});
+
+test('renderSession: the strip numbers the cards 1..8 and names each one short', () => {
+  const now = Date.now();
+  const html = renderSession(withCardIndex(buildState(now), 0), {});
+
+  // Slot 3 is chest-triceps: 3 lifts, 1 superset, cardio, 3 core.
+  assert.ok(exCard(html, 0).includes('>1<'), 'card 1 shows its index');
+  assert.ok(exCard(html, 0).includes('Barbell Bench'), 'a lift takes its first two words');
+  assert.ok(!exCard(html, 0).includes('Barbell Bench Press'), 'and no more than two');
+  assert.ok(exCard(html, 1).includes('Dumbbell Incline'));
+  assert.ok(exCard(html, 3).includes('Superset'));
+  assert.ok(exCard(html, 4).includes('Cardio'));
+  assert.ok(exCard(html, 5).includes('Plank'), 'a core move takes its first word');
+  assert.ok(exCard(html, 7).includes('>8<'), 'card 8 shows its index');
+});
+
+test('renderSession: exactly one ex-card is current, and it is the card on screen', () => {
+  const now = Date.now();
+  const html = renderSession(withCardIndex(buildState(now), 2), {});
+  const stripHtml = exStrip(html);
+
+  assert.equal((stripHtml.match(/ex-card current/g) || []).length, 1);
+  assert.ok(exCard(html, 2).includes('ex-card current'));
+  assert.ok(exCard(html, 2).includes('aria-current="step"'));
+  assert.ok(!exCard(html, 1).includes('current'));
+});
+
+test('renderSession: a fully checked card reads done, a skipped one reads skipped', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  // Check every row of card 0, skip card 1, sit on card 2.
+  activeLive(state).cards[0].rows.forEach((_, ri) => {
+    state = checkRow(state, 0, ri, now);
+  });
+  state = skipCard(state, 1, now);
+  state = withCardIndex(state, 2);
+  const html = renderSession(state, {});
+
+  assert.ok(exCard(html, 0).includes('ex-card done'), exCard(html, 0));
+  assert.ok(exCard(html, 0).includes('&#10003;'), 'a done card shows a check');
+
+  assert.ok(exCard(html, 1).includes('ex-card skipped'), exCard(html, 1));
+  assert.ok(exCard(html, 1).includes('skipped</span>'), 'a skipped card says so');
+
+  // Card 3 is untouched: no state at all.
+  assert.ok(!exCard(html, 3).includes('done'));
+  assert.ok(!exCard(html, 3).includes('skipped'));
+});
+
+test('renderSession: a half-checked card is not done', () => {
+  const now = Date.now();
+  let state = checkRow(buildState(now), 0, 0, now);
+  state = withCardIndex(state, 1);
+  assert.ok(!exCard(renderSession(state, {}), 0).includes('done'));
+});
+
+test('renderSession: the strip is still there on the Done screen, with no current card', () => {
+  const now = Date.now();
+  const base = buildState(now);
+  const html = renderSession(withCardIndex(base, activeLive(base).cards.length), {});
+
+  assert.equal(exCards(html).length, 8);
+  assert.ok(!html.includes('ex-card current'), 'nothing is current past the last card');
+  assert.ok(html.includes('Back to home'), 'it is still the Done screen');
+});
+
+// ---------------------------------------------------------------------------
+// Finish workout: a quiet way out for someone who jumped around and has
+// nothing left, rather than advancing past the last card.
+// ---------------------------------------------------------------------------
+
+function finishEveryCard(state, now) {
+  let s = state;
+  activeLive(s).cards.forEach((card, ci) => {
+    s = skipCard(s, ci, now);
+  });
+  return s;
+}
+
+test('renderSession: no Finish workout link while any card is outstanding', () => {
+  const now = Date.now();
+  const html = renderSession(withCardIndex(buildState(now), 0), {});
+  assert.ok(!html.includes('Finish workout'));
+  assert.ok(!html.includes('data-finish'));
+});
+
+test('renderSession: Finish workout appears once every card is done or skipped', () => {
+  const now = Date.now();
+  const state = withCardIndex(finishEveryCard(buildState(now), now), 3);
+  const html = renderSession(state, {});
+
+  assert.ok(html.includes('Finish workout'));
+  assert.ok(html.includes('data-finish'));
+  // Still one accent on the screen: the link is quiet.
+  assert.equal((html.match(/btn-primary/g) || []).length, 1);
+  assert.ok(/class="link-block finish-link" data-finish/.test(html), 'the finish link is quiet');
+});
+
+test('renderSession: one card still outstanding keeps Finish workout away', () => {
+  const now = Date.now();
+  let state = finishEveryCard(buildState(now), now);
+  // Un-skip card 6: the session is no longer finishable.
+  state = {
+    ...state,
+    lives: {
+      ...state.lives,
+      [state.activeSlot]: {
+        ...activeLive(state),
+        cards: activeLive(state).cards.map((c, i) =>
+          i === 6 ? { ...c, skipped: false, skippedAt: null } : c
+        ),
+      },
+    },
+  };
+  assert.ok(!renderSession(withCardIndex(state, 0), {}).includes('Finish workout'));
+});
+
+test('renderSession: the Done screen carries no Finish workout link -- it is already finishing', () => {
+  const now = Date.now();
+  const base = finishEveryCard(buildState(now), now);
+  const html = renderSession(withCardIndex(base, activeLive(base).cards.length), {});
+  assert.ok(!html.includes('Finish workout'));
 });
