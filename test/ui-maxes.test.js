@@ -72,6 +72,13 @@ test('renderMaxes: an unset lift shows "estimated · tap to set"', () => {
   assert.ok(html.includes('estimated &middot; tap to set'));
 });
 
+test('renderMaxes: estimated tag uses muted, not accent color', () => {
+  const html = renderMaxes(buildState(), {});
+  // The tag should have class="tag-estimated muted" (not accent)
+  assert.ok(html.includes('class="tag-estimated muted">estimated'), 'estimated tag should have muted class, not accent');
+  assert.ok(!html.includes('class="tag-estimated accent"'), 'estimated tag should not have accent class');
+});
+
 test('renderMaxes: a nudge/− + controls exist per row', () => {
   const html = renderMaxes(buildState(), {});
   assert.ok(html.includes('data-nudge="barbell-bench-press" data-dir="-1"'));

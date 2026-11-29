@@ -172,7 +172,7 @@ function maxRowHtml(state, slug) {
   const tag =
     source === 'you'
       ? h`<span class="tag-you muted">set by you</span>`
-      : h`<span class="tag-estimated accent">estimated &middot; tap to set</span>`;
+      : h`<span class="tag-estimated muted">estimated &middot; tap to set</span>`;
   const adjust = (state.adjusts && state.adjusts[slug]) || 0;
   const earned = adjust > 0 ? h`<span class="earned-tag">+${adjust} earned</span>` : '';
   const unitSuffix = lift.perHand ? '/hand' : '';

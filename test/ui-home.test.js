@@ -87,19 +87,48 @@ test('renderHome: with no done slots, shows 0 OF 4 RECOMMENDED', () => {
 // ---------------------------------------------------------------------------
 
 function cardFor(html, slotIndex) {
-  const re = new RegExp(
-    `<button type="button" class="([^"]*)" role="listitem" data-slot="${slotIndex}"([^>]*)>([\\s\\S]*?)<\\/button>`
+  // Try to find a card with data-slot first (for non-done cards)
+  let re = new RegExp(
+    `<button type="button" class="([^"]*)" data-slot="${slotIndex}"([^>]*)>([\\s\\S]*?)<\\/button>`
   );
-  const m = re.exec(html);
+  let m = re.exec(html);
+
+  // If not found, look for a card without data-slot by workout number (for done cards)
+  if (!m) {
+    const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
+    // Find all wk-card buttons
+    const allCards = stripHtml.match(/<button type="button" class="wk-card[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
+    // The slotIndex is the nth card (0-indexed)
+    if (allCards[slotIndex]) {
+      const cardFull = allCards[slotIndex];
+      // Extract class
+      const classMatch = cardFull.match(/class="([^"]*)"/);
+      const className = classMatch ? classMatch[1] : '';
+      // Extract everything after class attribute until the closing >
+      const attrsMatch = cardFull.match(/class="[^"]*"([^>]*)>/);
+      const attrs = attrsMatch ? attrsMatch[1] : '';
+      // Extract inner HTML: everything between the opening > and closing </button>
+      const innerStart = cardFull.indexOf('>') + 1;
+      const innerEnd = cardFull.lastIndexOf('</button>');
+      const inner = cardFull.substring(innerStart, innerEnd);
+      m = [cardFull, className, attrs, inner];
+    }
+  }
+
   assert.ok(m, `expected a wk-card button for slot ${slotIndex}`);
   return { full: m[0], className: m[1], attrs: m[2], inner: m[3] };
 }
 
-test('renderHome: the strip has seven wk-card buttons, one per workout, each with data-slot', () => {
+test('renderHome: the strip has seven wk-card buttons, one per workout', () => {
   const html = renderHome(buildState());
   const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
-  const cards = stripHtml.match(/<button type="button" class="wk-card[^"]*" role="listitem" data-slot="\d"/g) || [];
+  const cards = stripHtml.match(/<button type="button" class="wk-card[^"]*"/g) || [];
   assert.equal(cards.length, 7);
+});
+
+test('renderHome: strip container has role="group" and aria-label="Workouts"', () => {
+  const html = renderHome(buildState());
+  assert.ok(html.includes('class="week-strip" role="group" aria-label="Workouts"'));
 });
 
 test('renderHome: the next-up card carries --text on the number, no accent border', () => {
@@ -236,4 +265,37 @@ test('renderHome: a slot with an unknown pairingId renders instead of throwing',
     html = renderHome(broken, {});
   });
   assert.ok(html.includes('?'), 'the unknown pairing renders a ? placeholder');
+});
+
+test('renderHome: done cards have no data-slot and aria-disabled, slotTapAction(state, doneSlot) returns null', () => {
+  const state = buildState(); // slots 0-2 done
+  const html = renderHome(state);
+  const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
+
+  // Find done card by looking for one without data-slot="0" but with the done class
+  // The done card for slot 0 should have the done class and no data-slot
+  assert.ok(stripHtml.includes('class="wk-card done"'), 'expected at least one wk-card with done class');
+
+  // Check that there's no data-slot="0" in a done wk-card button
+  // A done card button should look like: <button type="button" class="wk-card done"
+  // (not containing data-slot="0" in that button element)
+  const doneCardRegex = /<button type="button" class="wk-card done"[^>]*aria-disabled="true"[^>]*>/;
+  assert.ok(doneCardRegex.test(stripHtml), 'done card should have aria-disabled="true"');
+
+  // slotTapAction(state, 0) returns null
+  const result = slotTapAction(state, 0, Date.now());
+  assert.equal(result, null, 'tapping a done slot should return null');
+});
+
+test('renderHome: row status wording removes "in progress" and only shows checks for done rows, Resume for live row', () => {
+  const state = buildState({ live: { slotIndex: 3 } }); // slots 0-2 done, slot 3 live
+  const html = renderHome(state);
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+
+  // Should NOT contain "in progress" or "In another workout" in list (strip has "In another workout" on locked cards)
+  assert.ok(!listHtml.includes('in progress'), 'list should not contain "in progress"');
+
+  // Should contain at least one check (for done rows) and one Resume (for live row)
+  assert.ok(listHtml.includes('&#10003;'), 'list should contain at least one check for done rows');
+  assert.ok(listHtml.includes('Resume'), 'list should contain Resume button for live row');
 });

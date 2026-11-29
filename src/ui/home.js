@@ -49,6 +49,7 @@ function cardStatusHtml(item, isLiveCard, isLocked) {
 function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
   const isLiveCard = isLive && item.slotIndex === liveSlotIndex;
   const isLocked = isLive && !isLiveCard;
+  const isDone = !isLive && item.done;
   const words = wordsHtml(item.pairing);
   const status = cardStatusHtml(item, isLiveCard, isLocked);
   const groups = item.pairing.groups.join(' and ');
@@ -62,14 +63,17 @@ function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
     if (isLiveCard) classes.push('live');
   }
 
-  const ariaDisabled = isLocked ? ' aria-disabled="true"' : '';
+  const ariaDisabled = (isLocked || isDone) ? ' aria-disabled="true"' : '';
+  const dataSlot = (isDone) ? '' : ` data-slot="${item.slotIndex}"`;
   const ariaLabel = isLiveCard
     ? `Resume workout ${item.n}, ${groups}`
     : isLocked
       ? `Workout ${item.n}, ${groups}. Not available while another workout is open.`
-      : `Open workout ${item.n}, ${groups}`;
+      : isDone
+        ? `Workout ${item.n}, ${groups}. Done.`
+        : `Open workout ${item.n}, ${groups}`;
 
-  return h`<button type="button" class="${classes.join(' ')}" role="listitem" data-slot="${item.slotIndex}"${raw(ariaDisabled)} aria-label="${ariaLabel}">
+  return h`<button type="button" class="${classes.join(' ')}"${raw(dataSlot)}${raw(ariaDisabled)} aria-label="${ariaLabel}">
     <span class="workout-num">${String(item.n)}</span>
     <span class="wk-words row-pairing">${raw(words)}</span>
     <span class="wk-status">${raw(status)}</span>
@@ -84,11 +88,8 @@ function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
 // right, and the one accent on Home.
 // ---------------------------------------------------------------------------
 function rowStatusHtml(item, isLockedElsewhere) {
-  if (isLockedElsewhere) {
-    return h`<span class="row-status muted">in progress</span>`;
-  }
   if (!item.done) return '';
-  return h`<span class="row-status"><span class="check" aria-hidden="true">&#10003;</span><span class="muted">done</span></span>`;
+  return h`<span class="row-status"><span class="check" aria-hidden="true">&#10003;</span></span>`;
 }
 
 function renderRow(item, activeSlotIndex, isLive) {
@@ -149,7 +150,7 @@ export function renderHome(state, params = {}) {
     <div class="screen-home">
       <div class="home-top">WEEK ${weekN === null ? '–' : String(weekN)} &middot; ${String(done)} OF ${String(total)} RECOMMENDED</div>
       <h1 class="home-head">This week</h1>
-      <div class="week-strip" role="list">${raw(stripHtml)}</div>
+      <div class="week-strip" role="group" aria-label="Workouts">${raw(stripHtml)}</div>
       <div class="week-list">
         <div class="label label--tight">RECOMMENDED</div>
         ${raw(recHtml)}
@@ -176,6 +177,10 @@ export function renderHome(state, params = {}) {
  * @returns {object|null} the next state, or null when the tap has no action
  */
 export function slotTapAction(state, slotIndex, now) {
+  const slot = state.week.slots[slotIndex];
+  if (slot && slot.doneSessionId) {
+    return null;
+  }
   if (state.live && state.live.slotIndex !== slotIndex) {
     return null;
   }

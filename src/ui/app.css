@@ -417,9 +417,7 @@ textarea:focus-visible,
   border-left: 3px solid transparent;
 }
 
-/* Finding 9: Home's and Edit week's rows are real buttons. Reset the UA
-   button chrome without touching the reserved borders above. */
-button.row,
+/* Finding 9: Edit week's open buttons need UA button chrome reset. */
 button.ew-open {
   -webkit-appearance: none;
   appearance: none;
@@ -427,13 +425,6 @@ button.ew-open {
   color: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-button.row {
-  width: 100%;
-}
-
-button.ew-open {
   border: 0;
 }
 
