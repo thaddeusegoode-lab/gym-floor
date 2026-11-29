@@ -8,6 +8,7 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
 `scripts/deploy.sh`). 293 tests. Awaiting Henry's three phone checks.
 
 ## Done
+- 2026-11-29 1.1.0: scrollable workout strip as the Home picker; Impeccable critique/audit applied (palette retokenized to AA contrast, figure glare fixed, real pause stills, motion table, formatting, focus states, hash routing at boot); deployed
 - 2026-11-29 1.0.1: bottom tabs, ‹ Week back control in sessions, tap feedback and motion; deployed
 - 2026-11-29 Deployed to GitHub Pages; manifest, sw.js, figures, fonts all serve 200 (plan Task 16)
 
@@ -33,6 +34,8 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
 5. Record results here; fix anything that fails before starting the finance app.
 
 ## Decisions
+- 2026-11-29 Design passes run through the Impeccable skill (.claude/skills/impeccable, Apache-2.0) with PRODUCT.md and DESIGN.md as its contract; its launcher binary is never run here, workers follow its documented fallback path.
+- 2026-11-29 Henry's brief outranks a redundancy finding: the week strip is the picker, the list is status.
 
 - Progression: percent of max, earned offset, one step per full success,
   drop after two consecutive 2+-miss sessions
