@@ -748,3 +748,50 @@ test('finishSession: an explicit endedAt is used for the session record', () => 
 
   assert.equal(result.sessions[0].endedAt, NOW + 2000);
 });
+
+// ---------------------------------------------------------------------------
+// Skip after checking rows (finding 10). Those sets happened; discarding
+// them lost real work, and the skip's `at` was finish time rather than when
+// Henry actually skipped.
+// ---------------------------------------------------------------------------
+
+test('skipCard: records skippedAt', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const result = skipCard(state, 0, NOW + 1000);
+
+  assert.equal(result.live.cards[0].skipped, true);
+  assert.equal(result.live.cards[0].skippedAt, NOW + 1000);
+});
+
+test('finishSession: a card skipped after one checked row keeps that row and dates the skip at skippedAt', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  const checkedAt = NOW + 1000;
+  const skippedAt = NOW + 2000;
+  state = checkRow(state, 0, 0, checkedAt);
+  state = skipCard(state, 0, skippedAt);
+
+  const result = finishSession(state, NOW + 90000);
+  const benchSets = result.sessions[0].sets.filter(
+    (s) => s.exerciseId === 'barbell-bench-press'
+  );
+
+  const logged = benchSets.filter((s) => !s.skipped);
+  assert.equal(logged.length, 1, 'the checked bench row must survive the skip');
+  assert.equal(logged[0].setIndex, 0);
+  assert.equal(logged[0].at, checkedAt);
+
+  const skips = benchSets.filter((s) => s.skipped);
+  assert.equal(skips.length, 1);
+  assert.equal(skips[0].at, skippedAt, 'the skip is dated when it happened, not at finish');
+});
+
+test('applyProgression: a card skipped after checked rows still feeds nothing into progression', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkEveryRow(state);
+  state = skipCard(state, 0, NOW + 2000);
+  state = finishCardio(state, NOW + 2000);
+
+  const result = completeSession(state, NOW + 90000);
+
+  assert.equal(result.adjusts['barbell-bench-press'], undefined);
+});

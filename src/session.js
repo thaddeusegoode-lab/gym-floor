@@ -51,7 +51,7 @@ function buildLiftCard(state, liftSpec) {
       })
     );
   }
-  return { type: 'lift', exerciseIds: [exerciseId], rows, skipped: false };
+  return { type: 'lift', exerciseIds: [exerciseId], rows, skipped: false, skippedAt: null };
 }
 
 function buildSupersetCard(state, liftA, liftB) {
@@ -84,6 +84,7 @@ function buildSupersetCard(state, liftA, liftB) {
     exerciseIds: [liftA.exerciseId, liftB.exerciseId],
     rows,
     skipped: false,
+    skippedAt: null,
   };
 }
 
@@ -97,6 +98,7 @@ function buildCardioCard(state) {
     exerciseIds: [],
     rows: [],
     skipped: false,
+    skippedAt: null,
     machine: cardioMachineFor(state),
     cardioStartedAt: null,
     cardioElapsedMs: 0,
@@ -120,7 +122,7 @@ function buildCoreCard(entry) {
       })
     );
   }
-  return { type: 'core', exerciseIds: [entry.exerciseId], rows, skipped: false };
+  return { type: 'core', exerciseIds: [entry.exerciseId], rows, skipped: false, skippedAt: null };
 }
 
 /**
@@ -267,10 +269,16 @@ export function nudgeRow(state, cardIndex, rowIndex, field, delta) {
 }
 
 /**
- * Marks a card skipped. Touches the live session.
+ * Marks a card skipped, stamping `skippedAt`. Any rows already checked on
+ * it stay checked -- those sets happened, and `finishSession` logs them
+ * alongside the skip entry. Touches the live session.
  */
 export function skipCard(state, cardIndex, now) {
-  const next = updateLiveCard(state, cardIndex, (card) => ({ ...card, skipped: true }));
+  const next = updateLiveCard(state, cardIndex, (card) => ({
+    ...card,
+    skipped: true,
+    skippedAt: now,
+  }));
   return { ...next, live: { ...next.live, lastTouchedAt: now } };
 }
 
@@ -372,15 +380,13 @@ export function touch(state, now) {
   return { ...state, live: { ...state.live, lastTouchedAt: now } };
 }
 
-function flattenSets(live, now) {
+// Checked rows are logged whether or not the card was later skipped (the
+// sets happened); a skipped card additionally logs one skip entry per
+// exercise, dated when the skip was tapped. `endedAt` is only a fallback
+// for a card skipped before `skippedAt` existed.
+function flattenSets(live, endedAt) {
   const sets = [];
   for (const card of live.cards) {
-    if (card.skipped) {
-      for (const exerciseId of card.exerciseIds) {
-        sets.push({ sessionId: live.id, exerciseId, skipped: true, at: now });
-      }
-      continue;
-    }
     for (const row of card.rows) {
       if (row.checked) {
         sets.push({
@@ -393,6 +399,12 @@ function flattenSets(live, now) {
           reps: row.reps,
           at: row.checkedAt,
         });
+      }
+    }
+    if (card.skipped) {
+      const at = card.skippedAt === null || card.skippedAt === undefined ? endedAt : card.skippedAt;
+      for (const exerciseId of card.exerciseIds) {
+        sets.push({ sessionId: live.id, exerciseId, skipped: true, at });
       }
     }
   }
