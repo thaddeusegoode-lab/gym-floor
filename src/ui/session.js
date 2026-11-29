@@ -3,14 +3,14 @@
 // past its last card / was just finished.
 
 import { h, raw, on } from './dom.js';
-import { completeSession, summaryFromLive, summaryFromSession } from '../session.js';
+import { activeLive, completeSession, summaryFromLive, summaryFromSession } from '../session.js';
 import { renderLiftCard, bindLiftCard, progressStrip } from './lift.js';
 import { renderCardio, bindCardio, cardioStrip } from './cardio.js';
 import { renderDone } from './done.js';
 
 // ---------------------------------------------------------------------------
-// Top bar: a quiet "‹ Week" back control (the live session stays in
-// state.live, so Home shows Resume) plus, for a live card, the progress
+// Top bar: a quiet "‹ Week" back control (the session stays in
+// state.lives, so Home shows Resume) plus, for a live card, the progress
 // strip text that used to sit inside the card itself (lift.js/cardio.js).
 // The Done screen gets the same bar with no center text.
 // ---------------------------------------------------------------------------
@@ -35,7 +35,7 @@ function topbarHtml(center) {
  * @returns {string}
  */
 export function renderSession(state, params = {}) {
-  const live = state.live;
+  const live = activeLive(state);
 
   if (live && live.cardIndex < live.cards.length) {
     const card = live.cards[live.cardIndex];
@@ -83,18 +83,20 @@ export function bindSession(root, store, nav) {
   });
 
   const state = store.get();
+  const live = activeLive(state);
 
-  if (state.live && state.live.cardIndex >= state.live.cards.length) {
-    store.set((s) =>
-      s.live
-        ? { ...completeSession(s, Date.now()), ui: { ...(s.ui || {}), justFinishedId: s.live.id } }
-        : s
-    );
+  if (live && live.cardIndex >= live.cards.length) {
+    store.set((s) => {
+      const open = activeLive(s);
+      return open
+        ? { ...completeSession(s, Date.now()), ui: { ...(s.ui || {}), justFinishedId: open.id } }
+        : s;
+    });
     return;
   }
 
-  if (state.live && state.live.cardIndex < state.live.cards.length) {
-    const card = state.live.cards[state.live.cardIndex];
+  if (live && live.cardIndex < live.cards.length) {
+    const card = live.cards[live.cardIndex];
     if (card.type === 'cardio') {
       bindCardio(root, store, nav);
     } else {

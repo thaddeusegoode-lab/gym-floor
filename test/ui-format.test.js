@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
-import { startSession } from '../src/session.js';
+import { startSession, activeLive, jumpTo } from '../src/session.js';
 import { renderLiftCard } from '../src/ui/lift.js';
 import { renderMaxes } from '../src/ui/maxes.js';
 import { renderHome } from '../src/ui/home.js';
@@ -44,7 +44,7 @@ test('plural: 1 set, 0 sets, 2 sets', () => {
 test('lift card: equipment is capitalised, like the machine names are', () => {
   const now = Date.now();
   const state = liveState(now);
-  const html = renderLiftCard(state, state.live.cards[0], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
   assert.ok(html.includes('Chest · Barbell'), 'expected "Chest · Barbell"');
   assert.ok(!html.includes('· barbell'), 'no raw lowercase equipment');
 });
@@ -52,7 +52,7 @@ test('lift card: equipment is capitalised, like the machine names are', () => {
 test('superset card: both halves capitalise their equipment', () => {
   const now = Date.now();
   const state = liveState(now);
-  const html = renderLiftCard(state, state.live.cards[3], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[3], { now });
   const tag = /<div class="card-tag">([^<]*)<\/div>/.exec(html);
   assert.ok(tag, 'expected a tag line');
   assert.ok(!/· [a-z]/.test(tag[1]), `equipment should be capitalised: ${tag[1]}`);
@@ -75,11 +75,8 @@ test('every screen has exactly one h1 and no h2 above it', () => {
     editweek: renderEditWeek(ensureWeek(defaultState(), new Date(now)), {}),
     history: renderHistory(defaultState(), {}),
     'session (lift)': renderSession(live, {}),
-    'session (cardio)': renderSession({ ...live, live: { ...live.live, cardIndex: 4 } }, {}),
-    'session (done)': renderSession(
-      { ...live, live: { ...live.live, cardIndex: live.live.cards.length } },
-      {}
-    ),
+    'session (cardio)': renderSession(jumpTo(live, 4, now), {}),
+    'session (done)': renderSession(jumpTo(live, activeLive(live).cards.length, now), {}),
   };
 
   for (const [name, html] of Object.entries(screens)) {
@@ -108,7 +105,7 @@ test('the max sheet nests its title under the screen h1 as an h2', () => {
 test('how-to: the disclosure marker is a drawn chevron, not a text glyph', () => {
   const now = Date.now();
   const state = liveState(now);
-  const html = renderLiftCard(state, state.live.cards[0], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
   assert.ok(html.includes('How to do it<svg class="chev"'));
   assert.ok(!html.includes('How to do it +'));
 

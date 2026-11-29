@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
-import { startSession, summaryFromLive } from '../src/session.js';
+import { startSession, summaryFromLive, activeLive } from '../src/session.js';
 import { renderSession } from '../src/ui/session.js';
 import { patchCardioClock } from '../src/ui/cardio.js';
 
@@ -15,18 +15,22 @@ function buildState(now) {
   return state;
 }
 
+// Writes a patch onto whichever live session `activeSlot` has open.
+function withLive(state, patch) {
+  return {
+    ...state,
+    lives: { ...state.lives, [state.activeSlot]: { ...activeLive(state), ...patch } },
+  };
+}
+
 function withCardIndex(state, cardIndex) {
-  return { ...state, live: { ...state.live, cardIndex } };
+  return withLive(state, { cardIndex });
 }
 
 function withCardioCard(state, patch) {
-  return {
-    ...state,
-    live: {
-      ...state.live,
-      cards: state.live.cards.map((c, i) => (i === 4 ? { ...c, ...patch } : c)),
-    },
-  };
+  return withLive(state, {
+    cards: activeLive(state).cards.map((c, i) => (i === 4 ? { ...c, ...patch } : c)),
+  });
 }
 
 function chipClass(html, machine) {
@@ -71,7 +75,7 @@ test('renderSession: a core card with seconds rows renders a chip ending in " s"
 
   let secondsCardIndex = null;
   for (let i = 5; i <= 7; i++) {
-    if (base.live.cards[i].rows.some((r) => r.unit === 'seconds')) {
+    if (activeLive(base).cards[i].rows.some((r) => r.unit === 'seconds')) {
       secondsCardIndex = i;
       break;
     }
@@ -88,7 +92,7 @@ test('renderSession: a core card with seconds rows renders a chip ending in " s"
 test('renderSession: past the last card renders the Done screen with Back to home and a sets total', () => {
   const now = Date.now();
   const base = buildState(now);
-  const state = withCardIndex(base, base.live.cards.length);
+  const state = withCardIndex(base, activeLive(base).cards.length);
   const html = renderSession(state, {});
 
   assert.ok(html.includes('Back to home'));
@@ -125,7 +129,7 @@ test('renderSession: the cardio card\'s progress strip also appears exactly once
 test('renderSession: the Done screen also shows the "‹ Week" back control', () => {
   const now = Date.now();
   const base = buildState(now);
-  const state = withCardIndex(base, base.live.cards.length);
+  const state = withCardIndex(base, activeLive(base).cards.length);
   const html = renderSession(state, {});
 
   assert.ok(html.includes('data-nav="home"'));

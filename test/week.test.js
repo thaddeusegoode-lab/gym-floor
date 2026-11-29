@@ -48,13 +48,14 @@ test('ensureWeek: same key returns the same state reference unchanged', () => {
   assert.equal(result, state);
 });
 
-test('ensureWeek: stale key nulls done flags and keeps live', () => {
+test('ensureWeek: stale key nulls done flags and keeps lives', () => {
   const now = new Date(2026, 10, 27);
   const state = defaultState();
   state.week.key = 'stale-key';
   state.week.slots[0].doneSessionId = 'abc';
   state.week.slots[1].doneSessionId = 'def';
-  state.live = { pairingId: 'back-biceps', slotIndex: 0 };
+  state.lives = { 0: { pairingId: 'back-biceps', slotIndex: 0 } };
+  state.activeSlot = 0;
 
   const result = ensureWeek(state, now);
 
@@ -62,7 +63,8 @@ test('ensureWeek: stale key nulls done flags and keeps live', () => {
   for (const slot of result.week.slots) {
     assert.equal(slot.doneSessionId, null);
   }
-  assert.deepEqual(result.live, { pairingId: 'back-biceps', slotIndex: 0 });
+  assert.deepEqual(result.lives, { 0: { pairingId: 'back-biceps', slotIndex: 0 } });
+  assert.equal(result.activeSlot, 0);
 });
 
 test('ensureWeek: does not mutate the input state', () => {

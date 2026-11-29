@@ -26,6 +26,9 @@ import {
   setCardioMachine,
   recomputeRows,
   summaryFromSession,
+  activeLive,
+  leaveSession,
+  jumpTo,
 } from '../src/session.js';
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -143,19 +146,23 @@ test('buildCards does not mutate state', () => {
 test('startSession: sets live.slotIndex and cardIndex 0', () => {
   const state = defaultState();
   const result = startSession(state, 2, NOW);
-  assert.equal(result.live.slotIndex, 2);
-  assert.equal(result.live.cardIndex, 0);
-  assert.equal(result.live.pairingId, state.week.slots[2].pairingId);
-  assert.equal(result.live.startedAt, NOW);
-  assert.equal(result.live.lastTouchedAt, NOW);
-  assert.ok(Array.isArray(result.live.cards));
+  assert.equal(activeLive(result).slotIndex, 2);
+  assert.equal(activeLive(result).cardIndex, 0);
+  assert.equal(activeLive(result).pairingId, state.week.slots[2].pairingId);
+  assert.equal(activeLive(result).startedAt, NOW);
+  assert.equal(activeLive(result).lastTouchedAt, NOW);
+  assert.ok(Array.isArray(activeLive(result).cards));
 });
 
-test('startSession: returns state unchanged if live already exists', () => {
+test('startSession: a second workout starts alongside the first -- both stay in lives', () => {
   const state = defaultState();
-  const started = startSession(state, 0, NOW);
-  const again = startSession(started, 3, NOW + 1000);
-  assert.equal(again, started);
+  const first = startSession(state, 3, NOW);
+  const second = startSession(first, 1, NOW + 1000);
+
+  assert.deepEqual(Object.keys(second.lives).sort(), ['1', '3']);
+  assert.equal(second.activeSlot, 1);
+  assert.equal(activeLive(second).slotIndex, 1);
+  assert.equal(second.lives[3], first.lives[3], 'the first session is untouched');
 });
 
 test('startSession: does not mutate input state', () => {
@@ -171,20 +178,20 @@ test('startSession: does not mutate input state', () => {
 
 test('activeRow: first unchecked row, or null if all checked', () => {
   const state = startSession(defaultState(), 3, NOW); // slot 3 -> chest-triceps
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
   assert.equal(activeRow(card), 0);
 
   let s = state;
   for (let i = 0; i < card.rows.length; i++) {
     s = checkRow(s, 0, i, NOW);
   }
-  assert.equal(activeRow(s.live.cards[0]), null);
+  assert.equal(activeRow(activeLive(s).cards[0]), null);
 });
 
 test('checkRow: on a lift row sets restEndsAt === now + 90000', () => {
   const state = startSession(defaultState(), 3, NOW);
   const result = checkRow(state, 0, 0, NOW);
-  const row = result.live.cards[0].rows[0];
+  const row = activeLive(result).cards[0].rows[0];
   assert.equal(row.checked, true);
   assert.equal(row.checkedAt, NOW);
   assert.equal(row.restEndsAt, NOW + 90000);
@@ -193,13 +200,13 @@ test('checkRow: on a lift row sets restEndsAt === now + 90000', () => {
 test('checkRow: touches live.lastTouchedAt', () => {
   const state = startSession(defaultState(), 3, NOW);
   const result = checkRow(state, 0, 0, NOW + 5000);
-  assert.equal(result.live.lastTouchedAt, NOW + 5000);
+  assert.equal(activeLive(result).lastTouchedAt, NOW + 5000);
 });
 
 test('checkRow: on superset row 1A sets no restEndsAt, activeRow becomes 1', () => {
   const state = startSession(defaultState(), 3, NOW); // slot 3 -> chest-triceps
   const result = checkRow(state, 3, 0, NOW); // superset card, row 0 = "1A"
-  const card = result.live.cards[3];
+  const card = activeLive(result).cards[3];
   assert.equal(card.rows[0].label, '1A');
   assert.equal(card.rows[0].checked, true);
   assert.equal(card.rows[0].restEndsAt, null);
@@ -210,7 +217,7 @@ test('checkRow: on superset row 1B sets restEndsAt', () => {
   const state = startSession(defaultState(), 3, NOW);
   const afterA = checkRow(state, 3, 0, NOW);
   const result = checkRow(afterA, 3, 1, NOW + 1000);
-  const row = result.live.cards[3].rows[1];
+  const row = activeLive(result).cards[3].rows[1];
   assert.equal(row.label, '1B');
   assert.equal(row.restEndsAt, NOW + 1000 + 90000);
 });
@@ -219,7 +226,7 @@ test('uncheckRow: clears checked, checkedAt, restEndsAt', () => {
   const state = startSession(defaultState(), 3, NOW);
   const checked = checkRow(state, 0, 0, NOW);
   const result = uncheckRow(checked, 0, 0);
-  const row = result.live.cards[0].rows[0];
+  const row = activeLive(result).cards[0].rows[0];
   assert.equal(row.checked, false);
   assert.equal(row.checkedAt, null);
   assert.equal(row.restEndsAt, null);
@@ -240,17 +247,17 @@ test('nudgeRow: reps on a checked row changes reps and leaves prescribedReps', (
   const state = startSession(defaultState(), 3, NOW);
   const checked = checkRow(state, 0, 0, NOW);
   const result = nudgeRow(checked, 0, 0, 'reps', 1);
-  const row = result.live.cards[0].rows[0];
-  assert.equal(row.reps, checked.live.cards[0].rows[0].reps + 1);
-  assert.equal(row.prescribedReps, checked.live.cards[0].rows[0].prescribedReps);
+  const row = activeLive(result).cards[0].rows[0];
+  assert.equal(row.reps, activeLive(checked).cards[0].rows[0].reps + 1);
+  assert.equal(row.prescribedReps, activeLive(checked).cards[0].rows[0].prescribedReps);
 });
 
 test('nudgeRow: weight moves by the lift step and floors at the lift min', () => {
   const state = startSession(defaultState(), 3, NOW);
-  const row0 = state.live.cards[0].rows[0];
+  const row0 = activeLive(state).cards[0].rows[0];
   const { step, min } = LIFTS[row0.exerciseId];
   const up = nudgeRow(state, 0, 0, 'weight', 1);
-  assert.equal(up.live.cards[0].rows[0].weight, row0.weight + step);
+  assert.equal(activeLive(up).cards[0].rows[0].weight, row0.weight + step);
 
   // Drive weight down hard; it floors at the lightest the bar can be
   // loaded to (finding 8), not at one step.
@@ -258,7 +265,7 @@ test('nudgeRow: weight moves by the lift step and floors at the lift min', () =>
   for (let i = 0; i < 100; i++) {
     s = nudgeRow(s, 0, 0, 'weight', -1);
   }
-  assert.equal(s.live.cards[0].rows[0].weight, min);
+  assert.equal(activeLive(s).cards[0].rows[0].weight, min);
 });
 
 test('nudgeRow: reps floors at 1', () => {
@@ -267,7 +274,7 @@ test('nudgeRow: reps floors at 1', () => {
   for (let i = 0; i < 100; i++) {
     s = nudgeRow(s, 0, 0, 'reps', -1);
   }
-  assert.equal(s.live.cards[0].rows[0].reps, 1);
+  assert.equal(activeLive(s).cards[0].rows[0].reps, 1);
 });
 
 test('nudgeRow: weight field on a null-weight row (core) is a no-op', () => {
@@ -280,9 +287,9 @@ test('nudgeRow: weight field on a null-weight row (core) is a no-op', () => {
 test('nudgeRow: reps allowed on a core row', () => {
   const state = startSession(defaultState(), 3, NOW);
   const coreCardIndex = 5;
-  const before = state.live.cards[coreCardIndex].rows[0].reps;
+  const before = activeLive(state).cards[coreCardIndex].rows[0].reps;
   const result = nudgeRow(state, coreCardIndex, 0, 'reps', 1);
-  assert.equal(result.live.cards[coreCardIndex].rows[0].reps, before + 1);
+  assert.equal(activeLive(result).cards[coreCardIndex].rows[0].reps, before + 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -292,40 +299,40 @@ test('nudgeRow: reps allowed on a core row', () => {
 test('skipCard: then cardDone is true', () => {
   const state = startSession(defaultState(), 3, NOW);
   const result = skipCard(state, 0, NOW);
-  assert.equal(result.live.cards[0].skipped, true);
-  assert.equal(cardDone(result.live.cards[0]), true);
-  assert.equal(result.live.lastTouchedAt, NOW);
+  assert.equal(activeLive(result).cards[0].skipped, true);
+  assert.equal(cardDone(activeLive(result).cards[0]), true);
+  assert.equal(activeLive(result).lastTouchedAt, NOW);
 });
 
 test('cardDone: lift card false until every row checked, true after', () => {
   const state = startSession(defaultState(), 3, NOW);
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
   assert.equal(cardDone(card), false);
 
   let s = state;
   for (let i = 0; i < card.rows.length; i++) {
     s = checkRow(s, 0, i, NOW);
   }
-  assert.equal(cardDone(s.live.cards[0]), true);
+  assert.equal(cardDone(activeLive(s).cards[0]), true);
 });
 
 test('cardDone: cardio card depends on cardioDone, driven by startCardio/pauseCardio/finishCardio', () => {
   const state = startSession(defaultState(), 3, NOW);
   const cardioIndex = 4;
-  assert.equal(cardDone(state.live.cards[cardioIndex]), false);
+  assert.equal(cardDone(activeLive(state).cards[cardioIndex]), false);
 
   const started = startCardio(state, NOW);
-  assert.equal(started.live.cards[cardioIndex].cardioStartedAt, NOW);
+  assert.equal(activeLive(started).cards[cardioIndex].cardioStartedAt, NOW);
 
   const paused = pauseCardio(started, NOW + 5000);
-  assert.equal(paused.live.cards[cardioIndex].cardioStartedAt, null);
-  assert.equal(paused.live.cards[cardioIndex].cardioElapsedMs, 5000);
+  assert.equal(activeLive(paused).cards[cardioIndex].cardioStartedAt, null);
+  assert.equal(activeLive(paused).cards[cardioIndex].cardioElapsedMs, 5000);
 
   const resumed = startCardio(paused, NOW + 10000);
   const finished = finishCardio(resumed, NOW + 10000 + 60000);
-  assert.equal(finished.live.cards[cardioIndex].cardioDone, true);
-  assert.equal(finished.live.cards[cardioIndex].cardioElapsedMs, 5000 + 60000);
-  assert.equal(cardDone(finished.live.cards[cardioIndex]), true);
+  assert.equal(activeLive(finished).cards[cardioIndex].cardioDone, true);
+  assert.equal(activeLive(finished).cards[cardioIndex].cardioElapsedMs, 5000 + 60000);
+  assert.equal(cardDone(activeLive(finished).cards[cardioIndex]), true);
 });
 
 // ---------------------------------------------------------------------------
@@ -334,12 +341,12 @@ test('cardDone: cardio card depends on cardioDone, driven by startCardio/pauseCa
 
 test('advance: increments cardIndex, capped at cards.length', () => {
   const state = startSession(defaultState(), 3, NOW);
-  const total = state.live.cards.length;
+  const total = activeLive(state).cards.length;
   let s = state;
   for (let i = 0; i < total + 3; i++) {
     s = advance(s);
   }
-  assert.equal(s.live.cardIndex, total);
+  assert.equal(activeLive(s).cardIndex, total);
 });
 
 // ---------------------------------------------------------------------------
@@ -349,7 +356,7 @@ test('advance: increments cardIndex, capped at cards.length', () => {
 test('touch: sets live.lastTouchedAt', () => {
   const state = startSession(defaultState(), 3, NOW);
   const result = touch(state, NOW + 12345);
-  assert.equal(result.live.lastTouchedAt, NOW + 12345);
+  assert.equal(activeLive(result).lastTouchedAt, NOW + 12345);
 });
 
 test('touch: no-op when there is no live session', () => {
@@ -364,7 +371,7 @@ test('touch: no-op when there is no live session', () => {
 
 function checkEveryRow(state) {
   let s = state;
-  s.live.cards.forEach((card, ci) => {
+  activeLive(s).cards.forEach((card, ci) => {
     card.rows.forEach((_, ri) => {
       s = checkRow(s, ci, ri, NOW);
     });
@@ -378,7 +385,7 @@ test('finishSession: after checking everything marks the slot done and session d
   state = finishCardio(state, NOW + 1000);
   const result = finishSession(state, NOW + 2000);
 
-  assert.equal(result.live, null);
+  assert.equal(activeLive(result), null);
   assert.equal(result.sessions.length, 1);
   assert.equal(result.sessions[0].status, 'done');
   assert.equal(result.week.slots[3].doneSessionId, result.sessions[0].id);
@@ -392,7 +399,7 @@ test('finishSession: with one unskipped incomplete card yields partial and no sl
 
   assert.equal(result.sessions[0].status, 'partial');
   assert.equal(result.week.slots[3].doneSessionId, null);
-  assert.equal(result.live, null);
+  assert.equal(activeLive(result), null);
 });
 
 test('finishSession: flattens checked rows into sets with checkedAt as `at`', () => {
@@ -448,7 +455,7 @@ test('reconcileLive: lastTouchedAt 7h ago produces a partial session and live ==
   const staleNow = NOW + 7 * 3600 * 1000;
   const result = reconcileLive(state, staleNow);
 
-  assert.equal(result.live, null);
+  assert.equal(activeLive(result), null);
   assert.equal(result.sessions.length, 1);
   assert.equal(result.sessions[0].status, 'partial');
   assert.equal(result.sessions[0].endedAt, NOW); // closed at lastTouchedAt, not `now`
@@ -479,8 +486,8 @@ test('lastSets: after reconcileLive returns the logged bench sets', () => {
   const sets = lastSets(result, 'barbell-bench-press');
   assert.equal(sets.length, 1);
   assert.deepEqual(sets[0], {
-    weight: checked.live.cards[0].rows[0].weight,
-    reps: checked.live.cards[0].rows[0].reps,
+    weight: activeLive(checked).cards[0].rows[0].weight,
+    reps: activeLive(checked).cards[0].rows[0].reps,
   });
 });
 
@@ -534,7 +541,7 @@ test('Review Focus: live started W48, finished in W49, marks the slot in the res
   assert.notEqual(startKey, finishKey); // sanity: the rollover actually happened
 
   let state = startSession(defaultState(), 3, startedAt);
-  assert.equal(state.live.weekKey, startKey);
+  assert.equal(activeLive(state).weekKey, startKey);
 
   state = checkEveryRow(state);
   state = finishCardio(state, startedAt + 1000);
@@ -553,7 +560,7 @@ test('setCardioMachine: sets the cardio card machine when valid', () => {
   const state = startSession(defaultState(), 3, NOW);
   const cardioIndex = 4;
   const result = setCardioMachine(state, cardioIndex, 'bike');
-  assert.equal(result.live.cards[cardioIndex].machine, 'bike');
+  assert.equal(activeLive(result).cards[cardioIndex].machine, 'bike');
 });
 
 test('setCardioMachine: invalid machine leaves state unchanged', () => {
@@ -568,7 +575,7 @@ test('setCardioMachine: only CARDIO.machines values are accepted', () => {
   const cardioIndex = 4;
   for (const machine of CARDIO.machines) {
     const result = setCardioMachine(state, cardioIndex, machine);
-    assert.equal(result.live.cards[cardioIndex].machine, machine);
+    assert.equal(activeLive(result).cards[cardioIndex].machine, machine);
   }
 });
 
@@ -590,12 +597,12 @@ test('recomputeRows: checked rows keep their old weight; unchecked rows for the 
   let state = startSession(defaultState(), 3, NOW);
   const benchCardIndex = 0;
   state = checkRow(state, benchCardIndex, 0, NOW);
-  const oldWeight = state.live.cards[benchCardIndex].rows[0].weight;
+  const oldWeight = activeLive(state).cards[benchCardIndex].rows[0].weight;
 
   state = setMax(state, 'barbell-bench-press', 225);
   state = recomputeRows(state, 'barbell-bench-press');
 
-  const rows = state.live.cards[benchCardIndex].rows;
+  const rows = activeLive(state).cards[benchCardIndex].rows;
   assert.equal(rows[0].checked, true);
   assert.equal(rows[0].weight, oldWeight);
 
@@ -626,7 +633,7 @@ test('completeSession: finishSession then applyProgression -- every set hit step
   const result = completeSession(state, NOW + 2000);
 
   assert.equal(result.sessions.length, 1);
-  assert.equal(result.live, null);
+  assert.equal(activeLive(result), null);
   assert.equal(result.week.slots[3].doneSessionId, result.sessions[0].id);
   assert.equal(result.adjusts['barbell-bench-press'], 5);
 });
@@ -671,7 +678,7 @@ test('reconcileLive: a stale session closed after the week rolled over keeps the
 
   const result = reconcileLive(state, bootAt);
 
-  assert.equal(result.live, null);
+  assert.equal(activeLive(result), null);
   assert.equal(result.week.key, newKey, 'the week must not regress to the stale session key');
   assert.equal(result.sessions.at(-1).endedAt, touchedAt, 'closed at lastTouchedAt');
 });
@@ -760,8 +767,8 @@ test('skipCard: records skippedAt', () => {
   const state = startSession(defaultState(), 3, NOW);
   const result = skipCard(state, 0, NOW + 1000);
 
-  assert.equal(result.live.cards[0].skipped, true);
-  assert.equal(result.live.cards[0].skippedAt, NOW + 1000);
+  assert.equal(activeLive(result).cards[0].skipped, true);
+  assert.equal(activeLive(result).cards[0].skippedAt, NOW + 1000);
 });
 
 test('finishSession: a card skipped after one checked row keeps that row and dates the skip at skippedAt', () => {
@@ -892,14 +899,14 @@ test('buildCards: the skull crusher row is at least an empty bar (45 lb)', () =>
 test('nudgeRow: weight floors at the lift min, not at one step', () => {
   let state = startSession(defaultState(), 3, NOW);
   // Walk the skull crusher row down hard; it must stop at 45, not 5.
-  const rowIndex = state.live.cards[3].rows.findIndex(
+  const rowIndex = activeLive(state).cards[3].rows.findIndex(
     (r) => r.exerciseId === 'barbell-skull-crusher'
   );
   for (let i = 0; i < 40; i++) {
     state = nudgeRow(state, 3, rowIndex, 'weight', -1);
   }
 
-  assert.equal(state.live.cards[3].rows[rowIndex].weight, LIFTS['barbell-skull-crusher'].min);
+  assert.equal(activeLive(state).cards[3].rows[rowIndex].weight, LIFTS['barbell-skull-crusher'].min);
 });
 
 test('recomputeRows: a tiny max still prescribes the lift min', () => {
@@ -907,7 +914,181 @@ test('recomputeRows: a tiny max still prescribes the lift min', () => {
   state = setMax(state, 'barbell-bench-press', 50);
   state = recomputeRows(state, 'barbell-bench-press');
 
-  for (const row of state.live.cards[0].rows) {
+  for (const row of activeLive(state).cards[0].rows) {
     assert.equal(row.prescribedWeight, LIFTS['barbell-bench-press'].min);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Several workouts at once (1.2.0). One live session no longer locks the
+// other six: `lives` holds one in-progress session per slot and
+// `activeSlot` names whichever the session screen has open.
+// ---------------------------------------------------------------------------
+
+test('activeLive: null when no slot is open, the open session when one is', () => {
+  const state = defaultState();
+  assert.equal(activeLive(state), null);
+
+  const started = startSession(state, 3, NOW);
+  assert.equal(activeLive(started), started.lives[3]);
+
+  assert.equal(activeLive({ ...started, activeSlot: null }), null);
+});
+
+test('startSession: starting slot 1 while slot 3 is in progress keeps both and opens slot 1', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkRow(state, 0, 0, NOW + 1000);
+  state = startSession(state, 1, NOW + 2000);
+
+  assert.deepEqual(Object.keys(state.lives).sort(), ['1', '3']);
+  assert.equal(state.activeSlot, 1);
+  assert.equal(activeLive(state).slotIndex, 1);
+  assert.equal(activeLive(state).cardIndex, 0);
+  assert.equal(state.lives[3].cards[0].rows[0].checked, true, 'slot 3 keeps its checked set');
+});
+
+test('leaveSession: closes the screen, not the session -- lives is untouched', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = advance(state);
+  const left = leaveSession(state);
+
+  assert.equal(left.activeSlot, null);
+  assert.equal(activeLive(left), null);
+  assert.deepEqual(Object.keys(left.lives), ['3']);
+  assert.equal(left.lives[3].cardIndex, 1);
+});
+
+test('startSession: re-starting an in-progress slot resumes it with its cardIndex intact', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = advance(advance(state));
+  const id = activeLive(state).id;
+  state = leaveSession(state);
+
+  const resumed = startSession(state, 3, NOW + 60000);
+
+  assert.equal(resumed.activeSlot, 3);
+  assert.equal(activeLive(resumed).cardIndex, 2, 'resume does not rewind to card 0');
+  assert.equal(activeLive(resumed).id, id, 'resume does not rebuild the session');
+  assert.equal(Object.keys(resumed.lives).length, 1);
+});
+
+test('startSession: resuming from Home while another slot is open just switches the open slot', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = advance(state);
+  state = startSession(state, 1, NOW + 1000);
+  const back = startSession(state, 3, NOW + 2000);
+
+  assert.equal(back.activeSlot, 3);
+  assert.equal(activeLive(back).cardIndex, 1);
+  assert.deepEqual(Object.keys(back.lives).sort(), ['1', '3']);
+});
+
+test('jumpTo: moves the open session to any card, clamped to 0..cards.length', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const total = activeLive(state).cards.length;
+
+  assert.equal(activeLive(jumpTo(state, 5, NOW + 10)).cardIndex, 5);
+  assert.equal(activeLive(jumpTo(state, 0, NOW + 10)).cardIndex, 0);
+  assert.equal(activeLive(jumpTo(state, -4, NOW + 10)).cardIndex, 0);
+  assert.equal(activeLive(jumpTo(state, total + 9, NOW + 10)).cardIndex, total);
+  assert.equal(activeLive(jumpTo(state, 2, NOW + 10)).lastTouchedAt, NOW + 10, 'jumping touches');
+});
+
+test('jumpTo: allowed onto a done card and onto a skipped one', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = skipCard(state, 1, NOW + 100);
+  state = jumpTo(state, 7, NOW + 200);
+  const back = jumpTo(state, 1, NOW + 300);
+
+  assert.equal(activeLive(back).cardIndex, 1);
+  assert.equal(activeLive(back).cards[1].skipped, true);
+});
+
+test('jumpTo: no-op with no session open', () => {
+  const state = defaultState();
+  assert.equal(jumpTo(state, 3, NOW), state);
+});
+
+test('finishSession: removes only the open session, leaving the other in progress', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = startSession(state, 1, NOW + 1000);
+  state = checkEveryRow(state);
+  state = finishCardio(state, NOW + 2000);
+
+  const result = finishSession(state, NOW + 3000);
+
+  assert.equal(result.activeSlot, null);
+  assert.deepEqual(Object.keys(result.lives), ['3'], 'slot 3 is still in progress');
+  assert.equal(result.sessions.length, 1);
+  assert.equal(result.sessions[0].slotIndex, 1);
+  assert.equal(result.week.slots[1].doneSessionId, result.sessions[0].id);
+  assert.equal(result.week.slots[3].doneSessionId, null);
+});
+
+test('reconcileLive: closes only the stale session of two, keeping the fresh one', () => {
+  const staleAt = NOW;
+  const freshAt = NOW + 7 * 3600 * 1000;
+
+  let state = startSession(defaultState(), 3, staleAt); // last touched at NOW
+  state = startSession(state, 1, freshAt); // last touched 7h later
+
+  const result = reconcileLive(state, freshAt + 1000);
+
+  assert.deepEqual(Object.keys(result.lives), ['1'], 'the fresh session survives');
+  assert.equal(result.activeSlot, 1, 'the open slot is still open');
+  assert.equal(result.sessions.length, 1);
+  assert.equal(result.sessions[0].slotIndex, 3);
+  assert.equal(result.sessions[0].status, 'partial');
+  assert.equal(result.sessions[0].endedAt, staleAt);
+});
+
+test('reconcileLive: a stale session that is also the open one clears activeSlot', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  const result = reconcileLive(state, NOW + 7 * 3600 * 1000);
+
+  assert.equal(result.activeSlot, null);
+  assert.deepEqual(result.lives, {});
+});
+
+test('reconcileLive: two stale sessions both close, newest-touched last', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = startSession(state, 1, NOW + 60000);
+  state = leaveSession(state);
+
+  const result = reconcileLive(state, NOW + 9 * 3600 * 1000);
+
+  assert.deepEqual(result.lives, {});
+  assert.equal(result.activeSlot, null);
+  assert.equal(result.sessions.length, 2);
+  assert.deepEqual(result.sessions.map((s) => s.slotIndex).sort(), [1, 3]);
+});
+
+test('reconcileLive: no sessions at all returns state unchanged', () => {
+  const state = defaultState();
+  assert.equal(reconcileLive(state, NOW), state);
+});
+
+test('touch / checkRow / skipCard write to the open session only', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = startSession(state, 1, NOW + 1000);
+
+  const slot3Before = state.lives[3];
+  state = checkRow(state, 0, 0, NOW + 2000);
+  state = skipCard(state, 2, NOW + 3000);
+  state = touch(state, NOW + 4000);
+
+  assert.equal(state.lives[3], slot3Before, 'slot 3 is byte-for-byte untouched');
+  assert.equal(state.lives[1].cards[0].rows[0].checked, true);
+  assert.equal(state.lives[1].cards[2].skipped, true);
+  assert.equal(state.lives[1].lastTouchedAt, NOW + 4000);
+});
+
+test('recomputeRows: only the open session is repriced', () => {
+  let state = startSession(defaultState(), 3, NOW); // chest-triceps: bench on card 0
+  const slot3Before = state.lives[3];
+  state = startSession(state, 0, NOW + 1000);
+
+  const next = recomputeRows(setMax(state, 'barbell-bench-press', 305), 'barbell-bench-press');
+
+  assert.equal(next.lives[3], slot3Before, 'the backgrounded session keeps its weights');
 });

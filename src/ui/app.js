@@ -1,6 +1,6 @@
 import { load, STORAGE_KEY } from '../schema.js';
 import { ensureWeek } from '../week.js';
-import { reconcileLive, startSession } from '../session.js';
+import { activeLive, reconcileLive, startSession } from '../session.js';
 import { createStore } from '../store.js';
 import { renderHome, bindHome } from './home.js';
 import { renderSession, bindSession } from './session.js';
@@ -109,7 +109,8 @@ function createNav(store, root) {
     // whole new exercise looked identical. Keyed on the card index, not on
     // the screen name, so checking a set (which re-renders the same card)
     // still animates nothing.
-    const cardKey = screen === 'session' && state.live ? String(state.live.cardIndex) : null;
+    const live = screen === 'session' ? activeLive(state) : null;
+    const cardKey = live ? String(live.cardIndex) : null;
     const isNewCard = !isNewScreen && cardKey !== null && cardKey !== previousCardKey;
     previousCardKey = cardKey;
 
@@ -197,11 +198,11 @@ function boot() {
     .catch(() => {});
 
   const nav = createNav(store, root);
-  // A live session always wins -- Henry reopening the app mid-workout wants
+  // An open session always wins -- Henry reopening the app mid-workout wants
   // the card he was on. Otherwise the hash is the router, at boot as much as
   // on a hashchange: reloading (or reopening the installed app) on #maxes
   // used to land on Home and rewrite the hash underneath you.
-  nav.go(state.live ? 'session' : screenFromHash());
+  nav.go(activeLive(state) ? 'session' : screenFromHash());
 
   // ---------------------------------------------------------------------
   // Coming back to the app. ensureWeek and reconcileLive used to run only

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
-import { startSession, checkRow } from '../src/session.js';
+import { startSession, checkRow, activeLive } from '../src/session.js';
 import { remaining, format } from '../src/timer.js';
 import {
   renderLiftCard,
@@ -23,6 +23,14 @@ function buildState(now) {
   return state;
 }
 
+// Writes a patch onto whichever live session `activeSlot` has open.
+function withLive(state, patch) {
+  return {
+    ...state,
+    lives: { ...state.lives, [state.activeSlot]: { ...activeLive(state), ...patch } },
+  };
+}
+
 function classesForRow(html, rowIndex) {
   const match = new RegExp(`class="([^"]*)" data-row="${rowIndex}"`).exec(html);
   return match ? match[1] : null;
@@ -31,7 +39,7 @@ function classesForRow(html, rowIndex) {
 test('renderLiftCard: bench (lift) card shows name, progress strip, rows, last time, percent line, and controls', () => {
   const now = Date.now();
   const state = buildState(now);
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
   const html = renderLiftCard(state, card, { now });
 
   assert.ok(html.includes('Barbell Bench Press'));
@@ -58,7 +66,7 @@ test('renderLiftCard: checking a row marks it checked and advances the active ro
   const now = Date.now();
   const state = buildState(now);
   const afterCheck = checkRow(state, 0, 0, now);
-  const card = afterCheck.live.cards[0];
+  const card = activeLive(afterCheck).cards[0];
 
   // Rendered a full second after the check, past the pop/flash window, so
   // this reads the plain checked/active classes rather than the animation
@@ -74,7 +82,7 @@ test('renderLiftCard: bench card reads "Next exercise" once every row is checked
   for (let i = 0; i < 4; i++) {
     state = checkRow(state, 0, i, now);
   }
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
   const html = renderLiftCard(state, card, { now });
 
   assert.ok(html.includes('Next exercise'));
@@ -84,18 +92,14 @@ test('renderLiftCard: bench card reads "Next exercise" once every row is checked
 test('renderLiftCard: a row with a future restEndsAt renders the rest bar', () => {
   const now = Date.now();
   const state = buildState(now);
-  const restState = {
-    ...state,
-    live: {
-      ...state.live,
-      cards: state.live.cards.map((c, i) =>
-        i === 0
-          ? { ...c, rows: c.rows.map((r, ri) => (ri === 0 ? { ...r, restEndsAt: now + 60000 } : r)) }
-          : c
-      ),
-    },
-  };
-  const card = restState.live.cards[0];
+  const restState = withLive(state, {
+    cards: activeLive(state).cards.map((c, i) =>
+      i === 0
+        ? { ...c, rows: c.rows.map((r, ri) => (ri === 0 ? { ...r, restEndsAt: now + 60000 } : r)) }
+        : c
+    ),
+  });
+  const card = activeLive(restState).cards[0];
   const html = renderLiftCard(restState, card, { now });
 
   assert.ok(html.includes('class="rest"'));
@@ -106,7 +110,7 @@ test('renderLiftCard: a row with a future restEndsAt renders the rest bar', () =
 test('renderLiftCard: superset card labels rows 1A..3B', () => {
   const now = Date.now();
   const state = buildState(now);
-  const card = state.live.cards[3];
+  const card = activeLive(state).cards[3];
   const html = renderLiftCard(state, card, { now });
 
   assert.ok(html.includes('>1A<'));
@@ -120,12 +124,12 @@ test('renderLiftCard: superset figure and pill track the active half (A, then B)
   const state = buildState(now);
 
   // Before any check, the active row is 1A -> figure/pill show A.
-  const beforeHtml = renderLiftCard(state, state.live.cards[3], { now });
+  const beforeHtml = renderLiftCard(state, activeLive(state).cards[3], { now });
   assert.ok(beforeHtml.includes('<span class="on">A '));
 
   // After checking 1A, the active row is 1B -> figure/pill show B.
   const afterA = checkRow(state, 3, 0, now);
-  const card = afterA.live.cards[3];
+  const card = activeLive(afterA).cards[3];
   const html = renderLiftCard(afterA, card, { now });
 
   assert.ok(html.includes('/0060.webp')); // barbell-skull-crusher's figure id
@@ -136,12 +140,12 @@ test('checkAction: checking a row closes an open stepper on another row', () => 
   const now = Date.now();
   let state = buildState(now);
   state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 0 } } };
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
   const htmlBefore = renderLiftCard(state, card, { now });
   assert.ok(htmlBefore.includes('class="stepper"'));
 
   const next = checkAction(state, 1, now);
-  const nextCard = next.live.cards[0];
+  const nextCard = activeLive(next).cards[0];
   const htmlAfter = renderLiftCard(next, nextCard, { now });
   assert.ok(!htmlAfter.includes('class="stepper"'));
 });
@@ -150,12 +154,12 @@ test('primaryAction: checking the active row via "Done set" closes an open stepp
   const now = Date.now();
   let state = buildState(now);
   state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 0 } } };
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
   const htmlBefore = renderLiftCard(state, card, { now });
   assert.ok(htmlBefore.includes('class="stepper"'));
 
   const next = primaryAction(state, now);
-  const nextCard = next.live.cards[0];
+  const nextCard = activeLive(next).cards[0];
   const htmlAfter = renderLiftCard(next, nextCard, { now });
   assert.ok(!htmlAfter.includes('class="stepper"'));
 });
@@ -169,7 +173,7 @@ test('primaryAction: advancing past a done card closes an open stepper', () => {
   state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 3 } } };
 
   const next = primaryAction(state, now);
-  assert.equal(next.live.cardIndex, 1);
+  assert.equal(activeLive(next).cardIndex, 1);
   assert.equal(next.ui.stepper, null);
 });
 
@@ -179,14 +183,14 @@ test('skipAction: skipping an exercise closes an open stepper', () => {
   state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 0 } } };
 
   const next = skipAction(state, now);
-  assert.equal(next.live.cardIndex, 1);
+  assert.equal(activeLive(next).cardIndex, 1);
   assert.equal(next.ui.stepper, null);
 });
 
 test('renderLiftCard: core card has no Adjust, no percent line, and a reps/seconds chip', () => {
   const now = Date.now();
   const state = buildState(now);
-  const card = state.live.cards[5];
+  const card = activeLive(state).cards[5];
   const html = renderLiftCard(state, card, { now });
 
   assert.ok(!html.includes('Adjust'));
@@ -224,11 +228,8 @@ function fakePatchRoot(map) {
 }
 
 function withRest(state, cardIndex, rowIndex, restEndsAt) {
-  return {
-    ...state,
-    live: {
-      ...state.live,
-      cards: state.live.cards.map((c, ci) =>
+  return withLive(state, {
+      cards: activeLive(state).cards.map((c, ci) =>
         ci !== cardIndex
           ? c
           : {
@@ -237,15 +238,14 @@ function withRest(state, cardIndex, rowIndex, restEndsAt) {
                 ri === rowIndex ? { ...r, checked: true, checkedAt: 0, restEndsAt } : r
               ),
             }
-      ),
-    },
-  };
+    ),
+  });
 }
 
 test('renderLiftCard: a rest bar carries data-rest=<rowIndex> and a .rest-time span for patching', () => {
   const now = Date.now();
   const state = withRest(buildState(now), 0, 0, now + 60000);
-  const html = renderLiftCard(state, state.live.cards[0], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
 
   assert.ok(html.includes('data-rest="0"'), 'rest bar should be keyed to its row index');
   assert.ok(html.includes('class="rest-time"'), 'the remaining-time span needs its own class');
@@ -254,7 +254,7 @@ test('renderLiftCard: a rest bar carries data-rest=<rowIndex> and a .rest-time s
 test('patchRest: writes the formatted remaining time and the fill width percent, never innerHTML', () => {
   const now = Date.now();
   const state = withRest(buildState(now), 0, 0, now + 60000);
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
 
   const fill = { style: {} };
   const label = { textContent: 'stale' };
@@ -272,7 +272,7 @@ test('patchRest: writes the formatted remaining time and the fill width percent,
 test('patchRest: at zero writes 0:00 and a 0% fill', () => {
   const now = Date.now();
   const state = withRest(buildState(now), 0, 0, now - 1);
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
 
   const fill = { style: {} };
   const label = { textContent: 'stale' };
@@ -290,7 +290,7 @@ test('patchRest: at zero writes 0:00 and a 0% fill', () => {
 test('patchRest: a row with no rendered rest bar is simply skipped', () => {
   const now = Date.now();
   const state = withRest(buildState(now), 0, 0, now + 30000);
-  const card = state.live.cards[0];
+  const card = activeLive(state).cards[0];
   const root = fakePatchRoot({});
 
   assert.doesNotThrow(() => patchRest(root, card, now));
@@ -302,26 +302,22 @@ test('patchRest: a row with no rendered rest bar is simply skipped', () => {
 // ---------------------------------------------------------------------------
 
 function withCheckedAt(state, cardIndex, rowIndex, checkedAt) {
-  return {
-    ...state,
-    live: {
-      ...state.live,
-      cards: state.live.cards.map((c, ci) =>
+  return withLive(state, {
+      cards: activeLive(state).cards.map((c, ci) =>
         ci !== cardIndex
           ? c
           : {
               ...c,
               rows: c.rows.map((r, ri) => (ri === rowIndex ? { ...r, checked: true, checkedAt } : r)),
             }
-      ),
-    },
-  };
+    ),
+  });
 }
 
 test('renderLiftCard: a row checked 100ms ago renders the check-pop and row-flash classes', () => {
   const now = Date.now();
   const state = withCheckedAt(buildState(now), 0, 0, now - 100);
-  const html = renderLiftCard(state, state.live.cards[0], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
 
   assert.equal(classesForRow(html, 0), 'row checked flash');
   assert.ok(html.includes('class="check pop" data-check="0"'));
@@ -330,7 +326,7 @@ test('renderLiftCard: a row checked 100ms ago renders the check-pop and row-flas
 test('renderLiftCard: a row checked 5s ago renders neither check-pop nor row-flash', () => {
   const now = Date.now();
   const state = withCheckedAt(buildState(now), 0, 0, now - 5000);
-  const html = renderLiftCard(state, state.live.cards[0], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
 
   assert.equal(classesForRow(html, 0), 'row checked');
   assert.ok(html.includes('class="check" data-check="0"'));
@@ -346,7 +342,7 @@ test('renderLiftCard: a row checked 5s ago renders neither check-pop nor row-fla
 test('renderLiftCard: a check button carries its pressed state and names the set', () => {
   const now = Date.now();
   const state = buildState(now);
-  const html = renderLiftCard(state, state.live.cards[0], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
 
   assert.ok(html.includes('data-check="0" aria-pressed="false" aria-label="Set 1 — 175 lb × 5"'));
   const checks = html.match(/data-check="\d+" aria-pressed="(?:true|false)"/g) || [];
@@ -357,11 +353,11 @@ test('renderLiftCard: the tick is only in the DOM of a row that is actually chec
   const now = Date.now();
   const state = buildState(now);
 
-  const before = renderLiftCard(state, state.live.cards[0], { now });
+  const before = renderLiftCard(state, activeLive(state).cards[0], { now });
   assert.ok(!before.includes('✓'), 'an unchecked card has no tick to announce');
 
   const after = checkRow(state, 0, 0, now);
-  const html = renderLiftCard(after, after.live.cards[0], { now: now + 1000 });
+  const html = renderLiftCard(after, activeLive(after).cards[0], { now: now + 1000 });
   assert.equal((html.match(/✓/g) || []).length, 1);
   assert.ok(html.includes('aria-pressed="true"'));
 });
@@ -369,14 +365,14 @@ test('renderLiftCard: the tick is only in the DOM of a row that is actually chec
 test('renderLiftCard: a superset check names its own half', () => {
   const now = Date.now();
   const state = buildState(now);
-  const html = renderLiftCard(state, state.live.cards[3], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[3], { now });
   assert.match(html, /aria-label="1A — [^"]+"/);
 });
 
 test('renderLiftCard: the rest bar is a named timer that does not announce every second', () => {
   const now = Date.now();
   const state = withRest(buildState(now), 0, 0, now + 60000);
-  const html = renderLiftCard(state, state.live.cards[0], { now });
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
 
   assert.ok(html.includes('role="timer"'));
   assert.ok(html.includes('aria-label="Rest"'));

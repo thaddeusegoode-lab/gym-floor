@@ -1,5 +1,5 @@
 import { orderedWeek, nextUp, summary } from '../week.js';
-import { startSession } from '../session.js';
+import { activeLive, startSession } from '../session.js';
 import { h, raw, on } from './dom.js';
 
 // ---------------------------------------------------------------------------
@@ -137,9 +137,10 @@ export function renderHome(state, params = {}) {
   const rows = orderedWeek(slots);
   const { done, total } = summary(slots);
   const weekN = weekNumber(state.week.key);
-  const isLive = Boolean(state.live);
-  const activeSlotIndex = isLive ? state.live.slotIndex : nextUp(slots);
-  const liveSlotIndex = isLive ? state.live.slotIndex : null;
+  const open = activeLive(state);
+  const isLive = Boolean(open);
+  const activeSlotIndex = isLive ? open.slotIndex : nextUp(slots);
+  const liveSlotIndex = isLive ? open.slotIndex : null;
   const nextSlotIndex = nextUp(slots);
 
   const recRows = rows.filter((row) => row.tier === 'rec');
@@ -186,7 +187,8 @@ export function slotTapAction(state, slotIndex, now) {
   if (slot && slot.doneSessionId) {
     return null;
   }
-  if (state.live && state.live.slotIndex !== slotIndex) {
+  const open = activeLive(state);
+  if (open && open.slotIndex !== slotIndex) {
     return null;
   }
   return startSession(state, slotIndex, now);

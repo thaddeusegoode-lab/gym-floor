@@ -6,9 +6,11 @@ import { renderHome, slotTapAction } from '../src/ui/home.js';
 
 // Builds a default state anchored to Nov 27 2026 (week 2026-W48, 4 rec + 3
 // extra slots), with slots 0-2 (the first three rec slots) marked done.
-function buildState({ live = null } = {}) {
+function buildState({ live = null, lives = null, activeSlot } = {}) {
   let state = defaultState();
   state = ensureWeek(state, new Date(2026, 10, 27));
+  // `live: { slotIndex: n }` is shorthand for "slot n in progress and open".
+  const liveMap = lives || (live ? { [live.slotIndex]: live } : {});
   state = {
     ...state,
     week: {
@@ -17,7 +19,8 @@ function buildState({ live = null } = {}) {
         i < 3 ? { ...slot, doneSessionId: 'x' } : slot
       ),
     },
-    live,
+    lives: liveMap,
+    activeSlot: activeSlot !== undefined ? activeSlot : live ? live.slotIndex : null,
   };
   return state;
 }
@@ -247,15 +250,16 @@ test('slotTapAction: the live slot resumes -- same state, and the caller navigat
   const state = buildState({ live: { slotIndex: 3 } });
   const next = slotTapAction(state, 3, Date.now());
   assert.notEqual(next, null, 'the live slot is tappable to resume');
-  assert.equal(next.live, state.live, 'resuming does not rebuild the live session');
+  assert.equal(next.lives[3], state.lives[3], 'resuming does not rebuild the session');
 });
 
 test('slotTapAction: with nothing live, a tap starts that slot', () => {
   const state = buildState();
   const next = slotTapAction(state, 5, Date.now());
   assert.notEqual(next, null);
-  assert.equal(next.live.slotIndex, 5);
-  assert.ok(next.live.cards.length > 0);
+  assert.equal(next.activeSlot, 5);
+  assert.equal(next.lives[5].slotIndex, 5);
+  assert.ok(next.lives[5].cards.length > 0);
 });
 
 test('renderHome: a slot with an unknown pairingId renders instead of throwing', () => {

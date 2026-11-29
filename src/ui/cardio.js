@@ -7,6 +7,7 @@ import { CARDIO, CORE } from '../program.js';
 import { format } from '../timer.js';
 import { capitalize } from './text.js';
 import {
+  activeLive,
   setCardioMachine,
   startCardio,
   pauseCardio,
@@ -74,7 +75,7 @@ function lastCardioLine(state) {
 }
 
 function coreCardsFor(state) {
-  return state.live.cards.filter((c) => c.type === 'core');
+  return activeLive(state).cards.filter((c) => c.type === 'core');
 }
 
 // ---------------------------------------------------------------------------
@@ -82,8 +83,9 @@ function coreCardsFor(state) {
 // can render it (it no longer lives inside the card itself).
 // ---------------------------------------------------------------------------
 export function cardioStrip(state, card) {
-  const cardIndex = state.live.cards.indexOf(card);
-  const total = state.live.cards.length;
+  const cards = activeLive(state).cards;
+  const cardIndex = cards.indexOf(card);
+  const total = cards.length;
   return `Cardio · ${cardIndex + 1} of ${total}`;
 }
 
@@ -99,7 +101,7 @@ function thenCoreHtml(state) {
  * conditional Done, Skip exercise, and a preview of the core cards next.
  *
  * @param {object} state
- * @param {object} card - state.live.cards[cardIndex], type === 'cardio'
+ * @param {object} card - the open session's current card, type === 'cardio'
  * @param {object} opts
  * @param {number} opts.now - ms timestamp
  * @returns {string}
@@ -151,12 +153,13 @@ function act(store, updater) {
 export function bindCardio(root, store, nav) {
   on(root, '[data-machine]', 'click', (evt, el) => {
     const machine = el.dataset.machine;
-    act(store, (s) => setCardioMachine(s, s.live.cardIndex, machine));
+    act(store, (s) => setCardioMachine(s, activeLive(s).cardIndex, machine));
   });
 
   on(root, '[data-primary]', 'click', () => {
     act(store, (s) => {
-      const card = s.live.cards[s.live.cardIndex];
+      const live = activeLive(s);
+      const card = live.cards[live.cardIndex];
       return card.cardioStartedAt !== null
         ? pauseCardio(s, Date.now())
         : startCardio(s, Date.now());
@@ -168,7 +171,7 @@ export function bindCardio(root, store, nav) {
   });
 
   on(root, '[data-skip]', 'click', () => {
-    act(store, (s) => advance(skipCard(s, s.live.cardIndex, Date.now())));
+    act(store, (s) => advance(skipCard(s, activeLive(s).cardIndex, Date.now())));
   });
 
   if (root.__tick) {
@@ -176,13 +179,14 @@ export function bindCardio(root, store, nav) {
     root.__tick = null;
   }
 
-  const card = store.get().live.cards[store.get().live.cardIndex];
+  const openLive = activeLive(store.get());
+  const card = openLive.cards[openLive.cardIndex];
   if (card.cardioStartedAt !== null) {
     root.__cardioLastRemaining = remainingMsFor(card, Date.now());
     root.__tick = setInterval(() => {
       const now = Date.now();
-      const s = store.get();
-      const liveCard = s.live.cards[s.live.cardIndex];
+      const live = activeLive(store.get());
+      const liveCard = live.cards[live.cardIndex];
       const remainingMs = remainingMsFor(liveCard, now);
       const previous = root.__cardioLastRemaining;
       root.__cardioLastRemaining = remainingMs;

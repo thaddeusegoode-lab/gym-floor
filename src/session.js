@@ -160,8 +160,33 @@ export function buildCards(state, pairingId) {
 // ---------------------------------------------------------------------------
 
 /**
- * Starts a new live session for the given slot. Returns `state` unchanged
- * if a live session is already in progress (the UI should resume instead).
+ * The session the session screen currently has open, or null. Every
+ * function below reads the live session through this rather than off a
+ * single `state.live`: since 1.2.0 any number of workouts can be in
+ * progress at once (`state.lives`, keyed by slotIndex) and `activeSlot`
+ * names the one on screen.
+ *
+ * @param {object} state
+ * @returns {object|null}
+ */
+export function activeLive(state) {
+  const lives = state.lives || {};
+  return lives[state.activeSlot] ?? null;
+}
+
+/**
+ * Writes `live` back under `state.activeSlot`, immutably. Never touches
+ * another slot's session.
+ */
+function putLive(state, live) {
+  return { ...state, lives: { ...state.lives, [state.activeSlot]: live } };
+}
+
+/**
+ * Opens the given slot's session: resumes the one already in progress
+ * there, or builds a new one. Never blocked by another workout being in
+ * progress -- that lock was 1.1.0's, and it stopped Henry walking to a
+ * free rack mid-session.
  *
  * @param {object} state
  * @param {number} slotIndex
@@ -169,13 +194,14 @@ export function buildCards(state, pairingId) {
  * @returns {object} new state
  */
 export function startSession(state, slotIndex, now) {
-  if (state.live) {
-    // Deliberately before ensureWeek: a live session mid-week-rollover
-    // must not have its week reset out from under it here. finishSession
-    // runs ensureWeek when it closes, which is where the rollover lands.
-    return state;
-  }
   const ensured = ensureWeek(state, new Date(now));
+
+  // Resume: the stored session keeps its own cardIndex, cards and
+  // weekKey. Only which slot is on screen changes.
+  if ((ensured.lives || {})[slotIndex]) {
+    return { ...ensured, activeSlot: slotIndex };
+  }
+
   const slot = ensured.week.slots[slotIndex];
   const cards = buildCards(ensured, slot.pairingId);
   const live = {
@@ -189,7 +215,39 @@ export function startSession(state, slotIndex, now) {
     cardIndex: 0,
     cards,
   };
-  return { ...ensured, live };
+  return { ...ensured, lives: { ...ensured.lives, [slotIndex]: live }, activeSlot: slotIndex };
+}
+
+/**
+ * Closes the session screen without closing the session: the workout
+ * stays in `lives` (Home shows it as `Resume`), nothing is logged. This is
+ * what the top bar's `‹ Week` does.
+ *
+ * @param {object} state
+ * @returns {object} new state
+ */
+export function leaveSession(state) {
+  return { ...state, activeSlot: null };
+}
+
+/**
+ * Moves the open session to any card, clamped to `0..cards.length`
+ * (`cards.length` meaning "past the last card", i.e. the Done screen).
+ * Always allowed: a card already done or skipped is still reachable, which
+ * is the whole point of the exercise strip. Touches the session.
+ *
+ * @param {object} state
+ * @param {number} cardIndex
+ * @param {number} now - ms timestamp
+ * @returns {object} new state
+ */
+export function jumpTo(state, cardIndex, now) {
+  const live = activeLive(state);
+  if (!live) {
+    return state;
+  }
+  const next = Math.max(0, Math.min(cardIndex, live.cards.length));
+  return putLive(state, { ...live, cardIndex: next, lastTouchedAt: now });
 }
 
 /**
@@ -202,8 +260,9 @@ export function activeRow(card) {
 }
 
 function updateLiveCard(state, cardIndex, updater) {
-  const cards = state.live.cards.map((card, ci) => (ci === cardIndex ? updater(card) : card));
-  return { ...state, live: { ...state.live, cards } };
+  const live = activeLive(state);
+  const cards = live.cards.map((card, ci) => (ci === cardIndex ? updater(card) : card));
+  return putLive(state, { ...live, cards });
 }
 
 /**
@@ -224,7 +283,7 @@ export function checkRow(state, cardIndex, rowIndex, now) {
     });
     return { ...card, rows };
   });
-  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+  return putLive(next, { ...activeLive(next), lastTouchedAt: now });
 }
 
 /**
@@ -251,7 +310,7 @@ export function uncheckRow(state, cardIndex, rowIndex) {
  * @param {number} delta
  */
 export function nudgeRow(state, cardIndex, rowIndex, field, delta) {
-  const card = state.live.cards[cardIndex];
+  const card = activeLive(state).cards[cardIndex];
   const row = card.rows[rowIndex];
 
   if (field === 'weight') {
@@ -289,7 +348,7 @@ export function skipCard(state, cardIndex, now) {
     skipped: true,
     skippedAt: now,
   }));
-  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+  return putLive(next, { ...activeLive(next), lastTouchedAt: now });
 }
 
 /**
@@ -329,17 +388,18 @@ export function setCardioMachine(state, cardIndex, machine) {
  * Starts (or resumes) the cardio timer on the session's cardio card.
  */
 export function startCardio(state, now) {
-  const idx = findCardioIndex(state.live.cards);
+  const idx = findCardioIndex(activeLive(state).cards);
   const next = updateLiveCard(state, idx, (card) => ({ ...card, cardioStartedAt: now }));
-  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+  return putLive(next, { ...activeLive(next), lastTouchedAt: now });
 }
 
 /**
  * Pauses the cardio timer, folding elapsed time into `cardioElapsedMs`.
  */
 export function pauseCardio(state, now) {
-  const idx = findCardioIndex(state.live.cards);
-  const card = state.live.cards[idx];
+  const live = activeLive(state);
+  const idx = findCardioIndex(live.cards);
+  const card = live.cards[idx];
   if (card.cardioStartedAt === null) {
     return state;
   }
@@ -349,7 +409,7 @@ export function pauseCardio(state, now) {
     cardioStartedAt: null,
     cardioElapsedMs: c.cardioElapsedMs + elapsed,
   }));
-  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+  return putLive(next, { ...activeLive(next), lastTouchedAt: now });
 }
 
 /**
@@ -357,8 +417,9 @@ export function pauseCardio(state, now) {
  * cardio card done.
  */
 export function finishCardio(state, now) {
-  const idx = findCardioIndex(state.live.cards);
-  const card = state.live.cards[idx];
+  const live = activeLive(state);
+  const idx = findCardioIndex(live.cards);
+  const card = live.cards[idx];
   const elapsed = card.cardioStartedAt !== null ? now - card.cardioStartedAt : 0;
   const next = updateLiveCard(state, idx, (c) => ({
     ...c,
@@ -366,7 +427,7 @@ export function finishCardio(state, now) {
     cardioElapsedMs: c.cardioElapsedMs + elapsed,
     cardioDone: true,
   }));
-  return { ...next, live: { ...next.live, lastTouchedAt: now } };
+  return putLive(next, { ...activeLive(next), lastTouchedAt: now });
 }
 
 /**
@@ -374,9 +435,9 @@ export function finishCardio(state, now) {
  * last card").
  */
 export function advance(state) {
-  const { cardIndex, cards } = state.live;
-  const next = Math.min(cardIndex + 1, cards.length);
-  return { ...state, live: { ...state.live, cardIndex: next } };
+  const live = activeLive(state);
+  const next = Math.min(live.cardIndex + 1, live.cards.length);
+  return putLive(state, { ...live, cardIndex: next });
 }
 
 /**
@@ -384,10 +445,11 @@ export function advance(state) {
  * anything. No-op if there is no live session.
  */
 export function touch(state, now) {
-  if (!state.live) {
+  const live = activeLive(state);
+  if (!live) {
     return state;
   }
-  return { ...state, live: { ...state.live, lastTouchedAt: now } };
+  return putLive(state, { ...live, lastTouchedAt: now });
 }
 
 // Checked rows are logged whether or not the card was later skipped (the
@@ -441,10 +503,11 @@ export function slimCard(card) {
 }
 
 /**
- * Closes out the live session: flattens checked rows (plus one skip entry
+ * Closes out the open session: flattens checked rows (plus one skip entry
  * per skipped card's exercises) into `sets`, appends the session record to
  * `sessions` with slim cards, marks the slot's `doneSessionId` when every
- * non-skipped card is done, and clears `live`. Runs `ensureWeek` first so a
+ * non-skipped card is done, and removes it from `lives` (leaving any other
+ * workout in progress exactly where it was). Runs `ensureWeek` first so a
  * week rollover mid-session still marks the right (reset) week.
  *
  * @param {object} state
@@ -455,7 +518,7 @@ export function slimCard(card) {
  */
 export function finishSession(state, now, endedAt = now) {
   const ensured = ensureWeek(state, new Date(now));
-  const live = ensured.live;
+  const live = activeLive(ensured);
   const sets = flattenSets(live, endedAt);
   const status = live.cards.every(cardDone) ? 'done' : 'partial';
   const cardioCard = live.cards.find((c) => c.type === 'cardio');
@@ -486,25 +549,29 @@ export function finishSession(state, now, endedAt = now) {
     };
   }
 
+  const lives = { ...ensured.lives };
+  delete lives[ensured.activeSlot];
+
   return {
     ...ensured,
     week,
     sessions: [...ensured.sessions, session],
-    live: null,
+    lives,
+    activeSlot: null,
     cardioMachine: cardioCard.machine,
   };
 }
 
 /**
- * Closes out the live session (`finishSession`) and immediately applies
+ * Closes out the open session (`finishSession`) and immediately applies
  * progression from the resulting session record. Returns `state`
- * unchanged if there is no live session.
+ * unchanged if no session is open.
  *
  * @param {object} state
  * @param {number} now - ms timestamp
  */
 export function completeSession(state, now) {
-  if (!state.live) {
+  if (!activeLive(state)) {
     return state;
   }
   const finished = finishSession(state, now);
@@ -512,9 +579,8 @@ export function completeSession(state, now) {
 }
 
 /**
- * If the live session has gone stale (untouched for more than 6 hours),
- * closes it out at its last-touched time. Otherwise returns `state`
- * unchanged.
+ * Closes out the session open at `state.activeSlot`, at its last-touched
+ * time rather than `now`. Used by `reconcileLive` for each stale session.
  *
  * The week is keyed off the real `now`, not the stale session's last touch:
  * passing `lastTouchedAt` as `now` made `ensureWeek` re-key the week back
@@ -524,19 +590,9 @@ export function completeSession(state, now) {
  * A stale session that still qualifies as `done` earns its progression
  * (same semantics as `completeSession`), but it never marks a slot in a
  * week it did not belong to -- after a rollover the new week starts clean.
- *
- * @param {object} state
- * @param {number} now - ms timestamp
  */
-export function reconcileLive(state, now) {
-  if (!state.live) {
-    return state;
-  }
-  if (now - state.live.lastTouchedAt <= RECONCILE_MS) {
-    return state;
-  }
-
-  const { lastTouchedAt, weekKey: staleWeekKey } = state.live;
+function closeStale(state, now) {
+  const { lastTouchedAt, weekKey: staleWeekKey } = activeLive(state);
   const ensured = ensureWeek(state, new Date(now));
   const rolledOver = ensured.week.key !== staleWeekKey;
 
@@ -557,26 +613,76 @@ export function reconcileLive(state, now) {
 }
 
 /**
+ * Closes out every session that has gone stale (untouched for more than 6
+ * hours), each at its own last-touched time. Returns `state` unchanged
+ * (same reference) when none has. Several workouts can be in progress at
+ * once, so this walks all of `lives`, not one session: the Tuesday workout
+ * abandoned at the water fountain closes without disturbing the one Henry
+ * is standing in.
+ *
+ * `activeSlot` survives only if its own session did.
+ *
+ * @param {object} state
+ * @param {number} now - ms timestamp
+ */
+export function reconcileLive(state, now) {
+  const slotKeys = Object.keys(state.lives || {});
+  if (slotKeys.length === 0) {
+    return state;
+  }
+
+  let next = state;
+  let closedAny = false;
+
+  for (const key of slotKeys) {
+    const live = next.lives[key];
+    if (!live || now - live.lastTouchedAt <= RECONCILE_MS) {
+      continue;
+    }
+    // closeStale (via finishSession) works on whichever slot is open, so
+    // each stale one is opened for the length of its own close.
+    next = closeStale({ ...next, activeSlot: Number(key) }, now);
+    closedAny = true;
+  }
+
+  if (!closedAny) {
+    return state;
+  }
+
+  const stillOpen =
+    state.activeSlot !== null &&
+    state.activeSlot !== undefined &&
+    Object.prototype.hasOwnProperty.call(next.lives, String(state.activeSlot));
+
+  return { ...next, activeSlot: stillOpen ? state.activeSlot : null };
+}
+
+/**
  * Recomputes `prescribedWeight`/`weight` for every unchecked row of the
- * given lift across the live session's lift/superset cards, using the
+ * given lift across the OPEN session's lift/superset cards, using the
  * lift's current resolved max and adjust (e.g. right after a maxes-screen
  * `setMax`). Checked rows are left untouched -- they already happened at
- * the old weight. No-op (returns `state` unchanged) if there is no live
- * session.
+ * the old weight. No-op (returns `state` unchanged) if no session is open.
+ *
+ * A session in progress on another slot keeps the weights it was built
+ * with: repricing a workout Henry is not standing in would change numbers
+ * he is not looking at, and he will see the new max when he resumes a card
+ * he has not started.
  *
  * @param {object} state
  * @param {string} slug
  * @returns {object} new state
  */
 export function recomputeRows(state, slug) {
-  if (!state.live) {
+  const live = activeLive(state);
+  if (!live) {
     return state;
   }
   const lift = LIFTS[slug];
   const { max } = resolveMax(state, slug);
   const adjust = state.adjusts[slug] || 0;
 
-  const cards = state.live.cards.map((card) => {
+  const cards = live.cards.map((card) => {
     if (card.type !== 'lift' && card.type !== 'superset') {
       return card;
     }
@@ -599,7 +705,7 @@ export function recomputeRows(state, slug) {
     return { ...card, rows };
   });
 
-  return { ...state, live: { ...state.live, cards } };
+  return putLive(state, { ...live, cards });
 }
 
 /**
@@ -657,7 +763,7 @@ function tallyCards(cards) {
  * Builds a Done-screen summary from a still-live session (the live object
  * itself has no `endedAt`, so duration runs through `now`).
  *
- * @param {object} live - state.live
+ * @param {object} live - the open live session (`activeLive(state)`)
  * @param {number} now - ms timestamp
  */
 export function summaryFromLive(live, now) {

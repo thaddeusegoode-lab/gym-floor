@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_WEEK, PROGRAM_VERSION } from '../src/program.js';
 import { SCHEMA_V, defaultState, migrate, load, save } from '../src/schema.js';
 
-test('SCHEMA_V is 1', () => {
-  assert.equal(SCHEMA_V, 1);
+test('SCHEMA_V is 2', () => {
+  assert.equal(SCHEMA_V, 2);
 });
 
 test('defaultState() returns a state object with all keys', () => {
@@ -16,7 +16,9 @@ test('defaultState() returns a state object with all keys', () => {
   assert.equal(typeof state.week, 'object');
   assert.equal(typeof state.cardioMachine, 'string');
   assert.equal(Array.isArray(state.sessions), true);
-  assert.equal(state.live, null);
+  assert.deepEqual(state.lives, {});
+  assert.equal(state.activeSlot, null);
+  assert.ok(!('live' in state), 'v2 has no singular `live` key');
   assert.equal(state.programVersion, PROGRAM_VERSION);
 });
 
@@ -259,4 +261,73 @@ test('migrate: slims a legacy session whose cards still carry every row', () => 
   assert.deepEqual(card.exerciseIds, ['barbell-bench-press']);
   // The input is never mutated.
   assert.equal(raw.sessions[0].cards[0].rows.length, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Schema v2: one in-progress session per workout. v1's single `live` became
+// `lives` (keyed by slotIndex) plus `activeSlot` (whichever one the session
+// screen is showing). A v1 state carrying a live session migrates it into
+// `lives` under its own slot and opens it.
+// ---------------------------------------------------------------------------
+
+test('migrate: a v1 state with a live session moves it into lives and opens that slot', () => {
+  const live = { id: 's1', slotIndex: 3, cardIndex: 2, cards: [], lastTouchedAt: 10 };
+  const result = migrate({ v: 1, live });
+
+  assert.equal(result.v, 2);
+  assert.deepEqual(Object.keys(result.lives), ['3']);
+  assert.deepEqual(result.lives[3], live);
+  assert.equal(result.activeSlot, 3);
+  assert.ok(!('live' in result), 'the singular `live` key is gone');
+});
+
+test('migrate: a v1 state with live: null yields empty lives and no active slot', () => {
+  const result = migrate({ v: 1, live: null });
+
+  assert.equal(result.v, 2);
+  assert.deepEqual(result.lives, {});
+  assert.equal(result.activeSlot, null);
+  assert.ok(!('live' in result));
+});
+
+test('migrate: a v1 state with no live key at all still yields empty lives', () => {
+  const result = migrate({ v: 1, maxes: {} });
+  assert.deepEqual(result.lives, {});
+  assert.equal(result.activeSlot, null);
+});
+
+test('migrate: idempotent on a v2 state -- two in-progress sessions and the active slot survive', () => {
+  const lives = {
+    1: { id: 'a', slotIndex: 1, cardIndex: 0, cards: [] },
+    3: { id: 'b', slotIndex: 3, cardIndex: 5, cards: [] },
+  };
+  const once = migrate({ v: 2, lives, activeSlot: 3 });
+  const twice = migrate(once);
+
+  assert.deepEqual(Object.keys(once.lives).sort(), ['1', '3']);
+  assert.equal(once.activeSlot, 3);
+  assert.equal(once.lives[3].cardIndex, 5);
+  assert.deepEqual(twice.lives, once.lives);
+  assert.equal(twice.activeSlot, 3);
+});
+
+test('migrate: a v1 live session migrates even alongside legacy sessions needing slimming', () => {
+  const result = migrate({
+    v: 1,
+    live: { id: 's9', slotIndex: 0, cardIndex: 1, cards: [] },
+    sessions: [
+      { id: 'old', cards: [{ type: 'lift', exerciseIds: ['x'], skipped: false, rows: [{ checked: true }] }] },
+    ],
+  });
+
+  assert.equal(result.activeSlot, 0);
+  assert.equal(result.lives[0].id, 's9');
+  assert.ok(!('rows' in result.sessions[0].cards[0]), 'legacy session cards are still slimmed');
+});
+
+test('migrate({v: 3}) still throws newer-version', () => {
+  assert.throws(
+    () => migrate({ v: 3 }),
+    (err) => err.message === 'newer-version'
+  );
 });

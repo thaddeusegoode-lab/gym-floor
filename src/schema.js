@@ -1,7 +1,7 @@
 import { DEFAULT_WEEK, PAIRING_IDS, PROGRAM_VERSION } from './program.js';
 import { slimCard } from './session.js';
 
-export const SCHEMA_V = 1;
+export const SCHEMA_V = 2;
 
 // Exported so the app shell's recovery screen can clear exactly this key
 // without hard-coding the string a second time.
@@ -42,7 +42,11 @@ export function defaultState(now = new Date()) {
     },
     cardioMachine: 'treadmill',
     sessions: [],
-    live: null,
+    // v2: one in-progress session per workout, keyed by slotIndex, plus
+    // whichever of them the session screen currently has open. v1 held a
+    // single `live` and locked every other workout behind it.
+    lives: {},
+    activeSlot: null,
     programVersion: PROGRAM_VERSION,
   };
 }
@@ -71,6 +75,10 @@ function migrateSlot(slot, index) {
  * (each slot cloned and its pairingId validated against PAIRING_IDS).
  * Never mutates the input raw object, and never aliases any part of it.
  *
+ * v1 -> v2: the single `live` session becomes an entry of `lives` under its
+ * own `slotIndex`, and `activeSlot` opens it (so a lifter mid-workout when
+ * the app updates lands back on the card he was on). Idempotent on v2.
+ *
  * @param {object} raw - Raw state object (possibly from storage, possibly outdated)
  * @returns {object} Migrated state object
  */
@@ -81,6 +89,27 @@ export function migrate(raw) {
 
   const defaults = defaultState();
   const result = { ...defaults, ...raw, v: SCHEMA_V };
+
+  // v1 -> v2. `live` is dropped either way: leaving it behind would give
+  // two sources of truth for the same session, and the one every reader
+  // now uses is `lives[activeSlot]` (session.js's `activeLive`).
+  if ('live' in result) {
+    const live = result.live;
+    delete result.live;
+    if (live && typeof live.slotIndex === 'number') {
+      result.lives = { [live.slotIndex]: live };
+      result.activeSlot = live.slotIndex;
+    } else {
+      result.lives = {};
+      result.activeSlot = null;
+    }
+  }
+  if (!result.lives || typeof result.lives !== 'object') {
+    result.lives = {};
+  }
+  if (result.activeSlot === undefined) {
+    result.activeSlot = null;
+  }
 
   // Merge week: keep the stored key, fill slots from the default week when
   // they are missing, and clone + validate them when they are present (so

@@ -5,7 +5,7 @@ import { ensureWeek, orderedWeek } from '../src/week.js';
 import { LIFTS } from '../src/program.js';
 import { workingWeight, PCT } from '../src/percent.js';
 import { setMax } from '../src/maxes.js';
-import { startSession, checkRow } from '../src/session.js';
+import { startSession, checkRow, activeLive } from '../src/session.js';
 import { createStore } from '../src/store.js';
 import { offAll } from '../src/ui/dom.js';
 import {
@@ -298,7 +298,7 @@ function liveState() {
 }
 
 function benchRowWeights(state) {
-  return state.live.cards[0].rows.map((r) => r.prescribedWeight);
+  return activeLive(state).cards[0].rows.map((r) => r.prescribedWeight);
 }
 
 test('nudgeAction: a list nudge recomputes the live session unchecked rows', () => {
@@ -309,7 +309,7 @@ test('nudgeAction: a list nudge recomputes the live session unchecked rows', () 
   const after = benchRowWeights(next);
 
   const step = LIFTS['barbell-bench-press'].step;
-  const reps = state.live.cards[0].rows[0].prescribedReps;
+  const reps = activeLive(state).cards[0].rows[0].prescribedReps;
   const expected = workingWeight({
     max: 205 + step,
     reps,
@@ -322,18 +322,18 @@ test('nudgeAction: a list nudge recomputes the live session unchecked rows', () 
     after.every((w) => w === expected),
     `every unchecked bench row should read ${expected}, got ${after.join(',')}`
   );
-  assert.deepEqual(next.live.cards[0].rows.map((r) => r.weight), after);
+  assert.deepEqual(activeLive(next).cards[0].rows.map((r) => r.weight), after);
 });
 
 test('nudgeAction: a checked row keeps the weight it was actually lifted at', () => {
   let state = liveState();
   state = checkRow(state, 0, 0, Date.now());
-  const lifted = state.live.cards[0].rows[0].weight;
+  const lifted = activeLive(state).cards[0].rows[0].weight;
 
   const next = nudgeAction(state, 'barbell-bench-press', 1);
 
-  assert.equal(next.live.cards[0].rows[0].weight, lifted);
-  assert.notEqual(next.live.cards[0].rows[1].weight, lifted);
+  assert.equal(activeLive(next).cards[0].rows[0].weight, lifted);
+  assert.notEqual(activeLive(next).cards[0].rows[1].weight, lifted);
 });
 
 test('saveCurrent: saving the sheet recomputes rows even without returnTo session', () => {
@@ -354,7 +354,7 @@ test('saveCurrent: saving the sheet recomputes rows even without returnTo sessio
   };
 
   const next = saveCurrent(withSheet);
-  const reps = state.live.cards[0].rows[0].prescribedReps;
+  const reps = activeLive(state).cards[0].rows[0].prescribedReps;
   const lift = LIFTS['barbell-bench-press'];
   const expected = workingWeight({ max: 245, reps, step: lift.step, min: lift.min });
 
@@ -368,6 +368,6 @@ test('nudgeAction: with no live session it is just a max change', () => {
   const state = buildState();
   const next = nudgeAction(state, 'barbell-bench-press', -1);
 
-  assert.equal(next.live, null);
+  assert.equal(activeLive(next), null);
   assert.equal(next.maxes['barbell-bench-press'].max, 205 - LIFTS['barbell-bench-press'].step);
 });

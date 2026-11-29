@@ -6,6 +6,7 @@ import { h, raw, on, announce } from './dom.js';
 import { LIFTS, CORE } from '../program.js';
 import { pairingFor } from '../week.js';
 import {
+  activeLive,
   activeRow,
   checkRow,
   uncheckRow,
@@ -43,15 +44,16 @@ function exerciseInfo(slug) {
 // bar can render it (it no longer lives inside the card itself).
 // ---------------------------------------------------------------------------
 export function progressStrip(state, card) {
-  const cardIndex = state.live.cards.indexOf(card);
-  const total = state.live.cards.length;
+  const live = activeLive(state);
+  const cardIndex = live.cards.indexOf(card);
+  const total = live.cards.length;
   const n = `${cardIndex + 1} of ${total}`;
 
   if (card.type === 'core') {
     return `Core · ${n}`;
   }
 
-  const pairing = pairingFor(state.live.pairingId);
+  const pairing = pairingFor(live.pairingId);
   const groups = `${pairing.groups[0]} + ${pairing.groups[1]}`;
   const suffix = card.type === 'superset' ? ' · Superset' : '';
   return `${groups} · ${n}${suffix}`;
@@ -255,13 +257,13 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
  * Renders a lift, superset, or core card.
  *
  * @param {object} state
- * @param {object} card - one of state.live.cards
+ * @param {object} card - one of the open session's cards
  * @param {object} opts
  * @param {number} opts.now - ms timestamp
  * @returns {string}
  */
 export function renderLiftCard(state, card, { now }) {
-  const cardIndex = state.live.cards.indexOf(card);
+  const cardIndex = activeLive(state).cards.indexOf(card);
   const header = headerHtml(card);
 
   const { exerciseId: activeExerciseId, row: activeExRow } = activeExerciseAndRow(card);
@@ -289,7 +291,7 @@ export function renderLiftCard(state, card, { now }) {
 
 // ---------------------------------------------------------------------------
 // bind: wires up a rendered lift/superset/core card. Operates on whichever
-// card is current (state.live.cardIndex) -- this screen only ever shows
+// card is current (the open session's cardIndex) -- this screen only shows
 // that one card.
 //
 // Coming back to a backgrounded app is app.js's single visibilitychange
@@ -302,7 +304,7 @@ function act(store, updater) {
 }
 
 function currentCardIndex(store) {
-  return store.get().live.cardIndex;
+  return activeLive(store.get()).cardIndex;
 }
 
 // ---------------------------------------------------------------------------
@@ -318,8 +320,9 @@ function closeStepper(state) {
 }
 
 export function checkAction(state, rowIndex, now) {
-  const cardIndex = state.live.cardIndex;
-  const card = state.live.cards[cardIndex];
+  const live = activeLive(state);
+  const cardIndex = live.cardIndex;
+  const card = live.cards[cardIndex];
   const row = card.rows[rowIndex];
   const next = row.checked
     ? uncheckRow(state, cardIndex, rowIndex)
@@ -328,8 +331,9 @@ export function checkAction(state, rowIndex, now) {
 }
 
 export function primaryAction(state, now) {
-  const cardIndex = state.live.cardIndex;
-  const card = state.live.cards[cardIndex];
+  const live = activeLive(state);
+  const cardIndex = live.cardIndex;
+  const card = live.cards[cardIndex];
   if (activeRow(card) !== null) {
     return closeStepper(checkRow(state, cardIndex, activeRow(card), now));
   }
@@ -340,7 +344,7 @@ export function primaryAction(state, now) {
 }
 
 export function skipAction(state, now) {
-  return closeStepper(advance(skipCard(state, state.live.cardIndex, now)));
+  return closeStepper(advance(skipCard(state, activeLive(state).cardIndex, now)));
 }
 
 /**
@@ -362,7 +366,7 @@ export function bindLiftCard(root, store, nav) {
   on(root, '[data-nudge]', 'click', (evt, el) => {
     const rowIndex = Number(el.dataset.nudge);
     act(store, (s) => {
-      const cardIndex = s.live.cardIndex;
+      const cardIndex = activeLive(s).cardIndex;
       const stepper = s.ui && s.ui.stepper;
       const isOpen = stepper && stepper.cardIndex === cardIndex && stepper.rowIndex === rowIndex;
       return { ...s, ui: { ...(s.ui || {}), stepper: isOpen ? null : { cardIndex, rowIndex } } };
@@ -373,7 +377,7 @@ export function bindLiftCard(root, store, nav) {
     const rowIndex = Number(el.dataset.step);
     const field = el.dataset.field;
     const delta = Number(el.dataset.delta);
-    act(store, (s) => nudgeRow(s, s.live.cardIndex, rowIndex, field, delta));
+    act(store, (s) => nudgeRow(s, activeLive(s).cardIndex, rowIndex, field, delta));
   });
 
   on(root, '[data-primary]', 'click', () => {
@@ -397,13 +401,13 @@ export function bindLiftCard(root, store, nav) {
     root.__tick = null;
   }
 
-  const card = store.get().live.cards[currentCardIndex(store)];
+  const card = activeLive(store.get()).cards[currentCardIndex(store)];
   const hasRest = card.rows.some((r) => r.restEndsAt > Date.now());
   if (hasRest) {
     root.__lastRemaining = card.rows.map((r) => remaining(r.restEndsAt, Date.now()));
     root.__tick = setInterval(() => {
       const now = Date.now();
-      const liveCard = store.get().live.cards[currentCardIndex(store)];
+      const liveCard = activeLive(store.get()).cards[currentCardIndex(store)];
       const current = liveCard.rows.map((r) => remaining(r.restEndsAt, now));
       const previous = root.__lastRemaining;
       root.__lastRemaining = current;
