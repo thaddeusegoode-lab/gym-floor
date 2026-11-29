@@ -68,6 +68,12 @@ export function renderFigure({ figureId, alt = '', pill = null, paused = false }
   return h`<button type="button" class="figure" aria-pressed="${paused ? 'true' : 'false'}" aria-label="Pause animation">${raw(pillHtml)}${raw(img)}${raw(pausedHtml)}</button>`;
 }
 
+// Finding 37: the disclosure marker was a literal " +" / " \u2212" appended to
+// the summary text, so at arm's length it read as part of the sentence --
+// "How to do it +" looks like a typo. A drawn chevron, rotated when open.
+const CHEVRON =
+  '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
 function figureIdFor(slug) {
   if (LIFTS[slug]) return LIFTS[slug].figure;
   if (CORE[slug]) return CORE[slug].figure;
@@ -97,5 +103,5 @@ export function renderHowTo(slug, exercises) {
     body = h`<p>${entry.description}</p><ol>${raw(steps)}</ol>`;
   }
 
-  return h`<details class="howto"><summary>How to do it</summary><div class="howto-body">${raw(body)}</div></details>`;
+  return h`<details class="howto"><summary>How to do it${raw(CHEVRON)}</summary><div class="howto-body">${raw(body)}</div></details>`;
 }

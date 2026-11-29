@@ -20,6 +20,7 @@ import { remaining, format } from '../timer.js';
 import { resolveMax } from '../maxes.js';
 import { PCT } from '../percent.js';
 import { renderFigure, renderHowTo } from './figure.js';
+import { capitalize } from './text.js';
 
 const REST_MS = 90000;
 
@@ -61,11 +62,13 @@ function headerHtml(card) {
     const infoA = exerciseInfo(card.exerciseIds[0]);
     const infoB = exerciseInfo(card.exerciseIds[1]);
     const groups = Array.from(new Set([infoA.group, infoB.group])).join(' · ');
-    const equip = Array.from(new Set([infoA.equipment, infoB.equipment])).join(' + ');
-    return h`<h2 class="name">${infoA.name}</h2><div class="name-sub">+ ${infoB.name}</div><div class="tag">${groups} · ${equip}</div>`;
+    const equip = Array.from(new Set([infoA.equipment, infoB.equipment]))
+      .map(capitalize)
+      .join(' + ');
+    return h`<h1 class="name">${infoA.name}</h1><div class="name-sub">+ ${infoB.name}</div><div class="tag">${groups} · ${equip}</div>`;
   }
   const info = exerciseInfo(card.exerciseIds[0]);
-  return h`<h2 class="name">${info.name}</h2><div class="tag">${info.group} · ${info.equipment}</div>`;
+  return h`<h1 class="name">${info.name}</h1><div class="tag">${info.group} · ${capitalize(info.equipment)}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -141,7 +144,7 @@ function lastTimeLine(state, exerciseId, unit) {
 function percentLineHtml(state, exerciseId, row) {
   const pct = Math.round(PCT[row.prescribedReps] * 100);
   const { max } = resolveMax(state, exerciseId);
-  const line = h`<div class="pct-line">${row.weight} lb is ${pct}% of your ${max} max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`;
+  const line = h`<div class="pct-line">${row.weight} lb is ${pct}% of your ${max} lb max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`;
 
   const adjust = (state.adjusts && state.adjusts[exerciseId]) || 0;
   const chip = adjust > 0 ? h`<span class="earned">+${adjust} lb earned</span>` : '';
@@ -179,7 +182,7 @@ function restPercent(restMs) {
 // the screen, which would restart the figure's WebP and snap the open
 // `<details class="howto">` shut every second.
 function restHtml(restMs, rowIndex) {
-  return h`<div class="rest" data-rest="${rowIndex}" role="timer" aria-live="off" aria-label="Rest"><div class="rest-fill" style="width:${restPercent(restMs)}%"></div><span class="rest-time">${format(restMs)}</span></div>`;
+  return h`<div class="rest" data-rest="${rowIndex}" role="timer" aria-live="off" aria-label="Rest"><div class="rest-fill" style="width:${restPercent(restMs)}%"></div><span class="rest-time">${format(restMs)} rest</span></div>`;
 }
 
 /**
@@ -207,7 +210,7 @@ export function patchRest(root, card, now) {
       fill.style.width = `${restPercent(ms)}%`;
     }
     if (label) {
-      label.textContent = format(ms);
+      label.textContent = `${format(ms)} rest`;
     }
   });
 }

@@ -87,7 +87,7 @@ export function renderEditWeek(state, params = {}) {
   const extraHtml = extraRows.map(ewRowHtml).join('');
 
   const listHtml = h`<div class="screen-editweek">
-    <h2 class="home-head">Edit week</h2>
+    <h1 class="home-head">Edit week</h1>
     <div class="sub-line muted">${rows.length} workouts. The first four are recommended; the rest are extra.</div>
     <div class="week-list">
       <div class="label">RECOMMENDED</div>

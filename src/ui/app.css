@@ -575,13 +575,15 @@ button.ew-chev {
   background: var(--accent-wash);
   color: var(--accent-soft);
   font-size: var(--fs-12);
-  font-weight: 600;
+  font-weight: 500;
   padding: 3px 8px;
   border-radius: 20px;
   margin-bottom: 14px;
 }
 
-/* how to do it */
+/* how to do it -- the one disclosure control in the app. Only Barlow 400
+   and 500 are loaded, so every --font-body rule here asks for 500: at 17px
+   a synthetic 600 is visibly muddier than the real face (finding 29). */
 
 .howto {
   border-top: 1px solid var(--border);
@@ -591,8 +593,13 @@ button.ew-chev {
 }
 
 .howto summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
   font-size: var(--fs-14);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   cursor: pointer;
   list-style: none;
@@ -602,13 +609,16 @@ button.ew-chev {
   display: none;
 }
 
-.howto summary::after {
-  content: ' +';
+.howto .chev {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
   color: var(--muted);
+  transition: transform 120ms ease;
 }
 
-.howto[open] summary::after {
-  content: ' \2212';
+.howto[open] .chev {
+  transform: rotate(180deg);
 }
 
 .howto-body {
@@ -706,7 +716,7 @@ button.ew-chev {
   background: transparent;
   color: var(--text);
   font-size: var(--fs-17);
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
@@ -918,7 +928,7 @@ button.ew-chev {
 .done-card .done-head {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: var(--fs-34);
+  font-size: var(--fs-44);
   margin: 0 0 6px;
   color: var(--text);
 }
@@ -930,21 +940,37 @@ button.ew-chev {
 }
 
 .done-card .done-tiles {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   margin-bottom: 28px;
 }
 
 .done-card .tile {
-  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
   background: var(--surface);
   border-radius: 12px;
   padding: 16px 8px;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-17);
   color: var(--text);
+}
+
+.done-card .tile-value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-22);
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
+}
+
+.done-card .tile-unit {
+  font-size: var(--fs-14);
+  color: var(--muted);
+  line-height: 1.2;
 }
 
 /* ---------- Maxes screen, max sheet body, redo setup (Task 12) ---------- */
@@ -1035,7 +1061,7 @@ button.ew-chev {
   background: var(--accent-wash);
   color: var(--accent-soft);
   font-size: var(--fs-12);
-  font-weight: 600;
+  font-weight: 500;
   padding: 2px 8px;
   border-radius: 20px;
   margin-top: 2px;
@@ -1223,7 +1249,7 @@ button.ew-chev {
 
 .stepper-val {
   font-size: var(--fs-17);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
   min-width: 40px;
   text-align: center;
@@ -1316,7 +1342,8 @@ button.ew-chev {
     filter: none;
   }
 
-  .tab-icon svg {
+  .tab-icon svg,
+  .howto .chev {
     transition: none;
   }
 

@@ -45,7 +45,7 @@ test('renderLiftCard: bench (lift) card shows name, progress strip, rows, last t
   assert.equal(rowCount, 4);
 
   assert.ok(html.includes('First time'));
-  assert.ok(html.includes('175 lb is 85% of your 205 max'));
+  assert.ok(html.includes('175 lb is 85% of your 205 lb max'));
   assert.ok(html.includes('Adjust'));
   assert.ok(html.includes('Skip exercise'));
   assert.ok(html.includes('Done set'));
@@ -265,7 +265,7 @@ test('patchRest: writes the formatted remaining time and the fill width percent,
 
   patchRest(root, card, now);
 
-  assert.equal(label.textContent, '1:00');
+  assert.equal(label.textContent, '1:00 rest');
   assert.equal(fill.style.width, '67%');
 });
 
@@ -283,7 +283,7 @@ test('patchRest: at zero writes 0:00 and a 0% fill', () => {
 
   patchRest(root, card, now);
 
-  assert.equal(label.textContent, '0:00');
+  assert.equal(label.textContent, '0:00 rest');
   assert.equal(fill.style.width, '0%');
 });
 

@@ -134,7 +134,7 @@ export function renderHome(state, params = {}) {
     <div class="screen-home">
       <div class="home-top">WEEK ${weekN === null ? '–' : String(weekN)} &middot; ${String(done)} OF ${String(total)} RECOMMENDED</div>
       <div class="week-rail" aria-hidden="true">${raw(railHtml)}</div>
-      <h2 class="home-head">This week</h2>
+      <h1 class="home-head">This week</h1>
       <div class="week-list">
         <div class="label">RECOMMENDED</div>
         ${raw(recHtml)}

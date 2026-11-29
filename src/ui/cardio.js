@@ -5,6 +5,7 @@
 import { h, raw, on } from './dom.js';
 import { CARDIO, CORE } from '../program.js';
 import { format } from '../timer.js';
+import { capitalize } from './text.js';
 import {
   setCardioMachine,
   startCardio,
@@ -16,10 +17,6 @@ import {
 } from '../session.js';
 
 const DONE_ENABLED_AFTER_MS = 5 * 60000;
-
-function capitalize(word) {
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}
 
 function elapsedMs(card, now) {
   return card.cardioElapsedMs + (card.cardioStartedAt ? now - card.cardioStartedAt : 0);
@@ -105,7 +102,7 @@ export function renderCardio(state, card, { now }) {
   const doneHtml = h`<button type="button" class="btn-primary" data-done${raw(hiddenAttr)}>Done</button>`;
 
   return h`<div class="cardio-card">
-    <h2 class="cardio-head">Cardio &middot; ${String(CARDIO.minutes)} min</h2>
+    <h1 class="cardio-head">Cardio &middot; ${String(CARDIO.minutes)} min</h1>
     <div class="machine-chips">${raw(chipsHtml(card))}</div>
     <div class="cardio-clock">${format(remainingMs)}</div>
     <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>

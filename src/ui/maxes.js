@@ -53,7 +53,10 @@ function previewLine(state, slug, candidate) {
   const { step, min } = LIFTS[slug];
   const w = workingWeight({ max: candidate, reps, step, adjust: 0, min });
   const pct = Math.round(PCT[reps] * 100);
-  return `Today: ${sets} × ${reps} at ${w} lb (${pct}%)`;
+  // `×` already means weight × reps on the set rows one tap away, so the
+  // sheet spells its own multiplication out rather than reusing the glyph
+  // for sets × reps.
+  return `Today: ${sets} sets of ${reps} at ${w} lb (${pct}%)`;
 }
 
 // ---------------------------------------------------------------------------
@@ -172,7 +175,7 @@ function maxRowHtml(state, slug) {
       : h`<span class="tag-estimated accent">estimated &middot; tap to set</span>`;
   const adjust = (state.adjusts && state.adjusts[slug]) || 0;
   const earned = adjust > 0 ? h`<span class="earned-tag">+${adjust} earned</span>` : '';
-  const unitSuffix = lift.perHand ? ' /hand' : '';
+  const unitSuffix = lift.perHand ? '/hand' : '';
 
   return h`<div class="max-row">
     <div class="max-row-left">
@@ -197,7 +200,7 @@ function renderList(state) {
     .join('');
 
   return h`<div class="screen-maxes">
-    <h2 class="home-head">Your maxes</h2>
+    <h1 class="home-head">Your maxes</h1>
     <div class="sub-line muted">Every weight in the app is a percentage of these. Change any one, any time.</div>
     <button type="button" class="quiet-btn" data-setup>Redo setup</button>
     <div class="maxes-list">${raw(groupsHtml)}</div>
@@ -232,7 +235,7 @@ function renderSetup(state, maxesUi) {
   if (i >= slugs.length) {
     return h`<div class="screen-maxes">
       <div class="setup-done">
-        <h2 class="home-head">Done. Your weights are set.</h2>
+        <h1 class="home-head">Done. Your weights are set.</h1>
         <button type="button" class="btn-primary" data-back>Back to maxes</button>
       </div>
     </div>`;
@@ -248,7 +251,7 @@ function renderSetup(state, maxesUi) {
     <div class="topbar"><button type="button" class="back-btn" data-setup-exit>&lsaquo; Maxes</button></div>
     <div class="setup-flow">
       <div class="progress-strip">Setup &middot; ${i + 1} of ${slugs.length}</div>
-      <h2 class="ex-name">${lift.name}</h2>
+      <h1 class="ex-name">${lift.name}</h1>
       <div class="figure-wrap">${raw(figureImgHtml(lift.figure, lift.name))}</div>
       ${raw(controlsHtml(maxesUi.mode, maxesUi.value, maxesUi.reps, maxesUi.weight, step))}
       <div class="max-preview">${preview}</div>

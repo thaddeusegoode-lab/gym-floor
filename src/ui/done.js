@@ -1,8 +1,16 @@
 // Done screen -- shown once a session's last card is passed (or when
 // resuming right after one just finished, via ui.justFinishedId).
 
-import { h } from './dom.js';
-import { format } from '../timer.js';
+import { h, raw } from './dom.js';
+import { formatDuration } from '../timer.js';
+import { plural } from './text.js';
+
+// A stat tile: the number first, at reading size, with its unit under it.
+// Three `flex: 1` tiles gave ~103px each at 390px, so "1,250 lb moved" wrapped
+// and the tiles stopped matching height (finding 30).
+function tileHtml(value, unit) {
+  return h`<div class="tile"><span class="tile-value">${value}</span><span class="tile-unit">${unit}</span></div>`;
+}
 
 /**
  * Renders the Done screen: headline (Done, or "Saved as partial" for a
@@ -22,12 +30,12 @@ export function renderDone({ status, pairingLabel, sets, lbMoved, durationMs }) 
   const lbFormatted = lbMoved.toLocaleString('en-US');
 
   return h`<div class="done-card">
-    <h2 class="done-head">${headline}</h2>
+    <h1 class="done-head">${headline}</h1>
     <div class="done-pairing">${pairingLabel}</div>
     <div class="done-tiles">
-      <div class="tile">${String(sets)} sets</div>
-      <div class="tile">${lbFormatted} lb moved</div>
-      <div class="tile">${format(durationMs)}</div>
+      ${raw(tileHtml(String(sets), plural(sets, 'set')))}
+      ${raw(tileHtml(lbFormatted, 'lb moved'))}
+      ${raw(tileHtml(formatDuration(durationMs), 'total'))}
     </div>
     <button type="button" class="btn-primary" data-home>Back to home</button>
   </div>`;

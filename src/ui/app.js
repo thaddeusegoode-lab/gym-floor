@@ -42,7 +42,7 @@ function renderRecovery(root, store, err) {
   const message = (err && err.message) || String(err);
 
   root.innerHTML = h`<div class="recover">
-    <h2 class="recover-head">Something went wrong</h2>
+    <h1 class="recover-head">Something went wrong</h1>
     <p class="recover-msg muted">${message}</p>
     <button type="button" class="btn-primary" data-recover-export>Export JSON</button>
     <button type="button" class="link-block" data-recover-reset>Reset app data</button>

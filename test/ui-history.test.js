@@ -155,16 +155,16 @@ test('renderHistory: each row shows date, workout number, pairing, duration, set
   assert.ok(rowA.includes('Fri Nov 20'), 'sessionA date');
   assert.ok(rowA.includes('Workout 1'), 'sessionA workout number');
   assert.ok(rowA.includes('Chest + Triceps'), 'sessionA pairing');
-  assert.ok(rowA.includes('32:00'), 'sessionA duration');
-  assert.ok(rowA.includes('1 sets'), 'sessionA set count');
+  assert.ok(rowA.includes('32 min'), 'sessionA duration');
+  assert.ok(rowA.includes('1 set<'), 'sessionA set count');
   assert.ok(!rowA.includes('partial'), 'sessionA (done) should not carry the partial tag');
 
   const rowB = sliceBySession(html, 's-b');
   assert.ok(rowB.includes('Fri Nov 27'), 'sessionB date');
   assert.ok(rowB.includes('Workout 1'), 'sessionB workout number');
   assert.ok(rowB.includes('Chest + Triceps'), 'sessionB pairing');
-  assert.ok(rowB.includes('18:00'), 'sessionB duration');
-  assert.ok(rowB.includes('1 sets'), 'sessionB set count');
+  assert.ok(rowB.includes('18 min'), 'sessionB duration');
+  assert.ok(rowB.includes('1 set<'), 'sessionB set count');
   assert.ok(rowB.includes('partial'), 'sessionB (partial) should carry the partial tag');
 });
 

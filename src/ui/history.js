@@ -10,7 +10,8 @@
 import { h, raw, on } from './dom.js';
 import { LIFTS, CORE, CORE_POOL } from '../program.js';
 import { summaryFromSession } from '../session.js';
-import { format } from '../timer.js';
+import { formatDuration } from '../timer.js';
+import { capitalize, plural } from './text.js';
 import { serialize, parseImport, maxTrend, exportFilename, exportStrategy } from '../export.js';
 
 // ---------------------------------------------------------------------------
@@ -72,14 +73,14 @@ function sessionRowHtml(session) {
   return h`<button type="button" class="hist-row" data-session="${session.id}">
     <div class="hist-row-top">
       <span class="hist-date muted">${formatDate(session.startedAt)}</span>
-      <span class="hist-duration muted">${format(summary.durationMs)}</span>
+      <span class="hist-duration muted">${formatDuration(summary.durationMs)}</span>
     </div>
     <div class="hist-row-main">
       <span class="hist-workout">Workout ${String(n)}</span>
       <span class="hist-pairing">${summary.pairingLabel}</span>
     </div>
     <div class="hist-row-bottom muted">
-      <span class="hist-sets">${String(summary.sets)} sets</span>
+      <span class="hist-sets">${String(summary.sets)} ${plural(summary.sets, 'set')}</span>
       ${raw(partialTag)}
     </div>
   </button>`;
@@ -144,7 +145,7 @@ function renderList(state) {
     .join('');
 
   return h`<div class="screen-history">
-    <h2 class="home-head">History</h2>
+    <h1 class="home-head">History</h1>
     <div class="hist-list">${raw(bodyHtml)}</div>
     <div class="label">Lifts</div>
     <div class="hist-lifts">${raw(liftsHtml)}</div>
@@ -206,7 +207,7 @@ function exerciseGroupHtml(session, card, exerciseId) {
 function cardioLineHtml(session) {
   const cardio = session.cardio;
   if (!cardio || !cardio.minutes) return '';
-  const machine = cardio.machine.charAt(0).toUpperCase() + cardio.machine.slice(1);
+  const machine = capitalize(cardio.machine);
   return h`<div class="hist-cardio muted">${machine} &middot; ${String(cardio.minutes)} min</div>`;
 }
 
@@ -217,7 +218,7 @@ function renderDetail(state, sessionId) {
   if (!session) {
     return h`<div class="screen-history">
       ${raw(back)}
-      <p class="muted">Session not found.</p>
+      <h1 class="home-head">Session not found</h1>
     </div>`;
   }
 
@@ -228,7 +229,7 @@ function renderDetail(state, sessionId) {
 
   return h`<div class="screen-history">
     ${raw(back)}
-    <h2 class="home-head">${formatDate(session.startedAt)} &middot; ${summary.pairingLabel}</h2>
+    <h1 class="home-head">${formatDate(session.startedAt)} &middot; ${summary.pairingLabel}</h1>
     ${raw(statusTagHtml(summary.status))}
     <div class="hist-groups">${raw(groupsHtml)}</div>
     ${raw(cardioLineHtml(session))}
@@ -251,7 +252,7 @@ function renderTrend(state, slug) {
   if (points.length === 0) {
     return h`<div class="screen-history">
       ${raw(back)}
-      <h2 class="home-head">${name}</h2>
+      <h1 class="home-head">${name}</h1>
       <p class="muted">No sessions logged for this lift yet.</p>
     </div>`;
   }
@@ -259,7 +260,7 @@ function renderTrend(state, slug) {
   if (points.length === 1) {
     return h`<div class="screen-history">
       ${raw(back)}
-      <h2 class="home-head">${name}</h2>
+      <h1 class="home-head">${name}</h1>
       <p class="hist-single">${String(points[0].weight)} lb</p>
       <div class="muted">1 session</div>
     </div>`;
@@ -295,7 +296,7 @@ function renderTrend(state, slug) {
 
   return h`<div class="screen-history">
     ${raw(back)}
-    <h2 class="home-head">${name}</h2>
+    <h1 class="home-head">${name}</h1>
     <svg class="hist-trend" viewBox="0 0 320 120">
       <polyline points="${raw(polylinePoints)}" fill="none" stroke="var(--accent)" stroke-width="2" />
       ${raw(circlesHtml)}

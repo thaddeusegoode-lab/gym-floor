@@ -112,7 +112,7 @@ test('renderMaxes: an open sheet shows the mode toggle and a preview matching re
   const step = LIFTS['barbell-bench-press'].step;
   const w = workingWeight({ max: 205, reps: entry.reps, step, adjust: 0 });
   const pct = Math.round(PCT[entry.reps] * 100);
-  const expectedPreview = `Today: ${entry.sets} × ${entry.reps} at ${w} lb (${pct}%)`;
+  const expectedPreview = `Today: ${entry.sets} sets of ${entry.reps} at ${w} lb (${pct}%)`;
 
   assert.ok(html.includes(expectedPreview), `expected preview "${expectedPreview}"`);
 });

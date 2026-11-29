@@ -92,7 +92,7 @@ test('renderSession: past the last card renders the Done screen with Back to hom
   const html = renderSession(state, {});
 
   assert.ok(html.includes('Back to home'));
-  assert.ok(html.includes(' sets'));
+  assert.ok(/<span class="tile-unit">sets?<\/span>/.test(html), 'a set-count tile');
 });
 
 // ---------------------------------------------------------------------------
