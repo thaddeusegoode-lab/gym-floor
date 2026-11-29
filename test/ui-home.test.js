@@ -162,7 +162,7 @@ test('renderHome: undone extra cards carry an EXTRA tag', () => {
   }
 });
 
-test('renderHome: with a live session, the live card resumes and every other card is locked', () => {
+test('renderHome: a session in progress locks nothing -- every not-done card stays tappable', () => {
   const html = renderHome(buildState({ live: { slotIndex: 3 } }));
 
   const liveCard = cardFor(html, 3);
@@ -170,22 +170,25 @@ test('renderHome: with a live session, the live card resumes and every other car
   assert.ok(liveCard.inner.includes('Resume'));
   assert.ok(!liveCard.attrs.includes('aria-disabled'));
 
-  // Slots 0-2 are done cards; they should show the check even when locked
+  // Slots 0-2 are done: still not controls, for their own reason.
   for (const slotIndex of [0, 1, 2]) {
     const card = cardFor(html, slotIndex);
-    assert.ok(card.className.split(' ').includes('locked'), `slot ${slotIndex}: ${card.className}`);
     assert.ok(card.className.split(' ').includes('done'), `slot ${slotIndex}: ${card.className}`);
     assert.ok(card.attrs.includes('aria-disabled="true"'), `slot ${slotIndex} should be aria-disabled`);
-    assert.ok(card.inner.includes('&#10003;'), `slot ${slotIndex} should show a check, not locked reason`);
+    assert.ok(card.inner.includes('&#10003;'), `slot ${slotIndex} should show a check`);
   }
 
-  // Slots 4-6 are undone, non-rec (extra) cards; they should show "In another workout"
+  // Slots 4-6 are undone extras: open while slot 3 is mid-workout.
   for (const slotIndex of [4, 5, 6]) {
     const card = cardFor(html, slotIndex);
-    assert.ok(card.className.split(' ').includes('locked'), `slot ${slotIndex}: ${card.className}`);
-    assert.ok(card.attrs.includes('aria-disabled="true"'), `slot ${slotIndex} should be aria-disabled`);
-    assert.ok(card.inner.includes('In another workout'), `slot ${slotIndex} should say why it is locked`);
+    assert.ok(!card.className.includes('locked'), `slot ${slotIndex}: ${card.className}`);
+    assert.ok(!card.attrs.includes('aria-disabled'), `slot ${slotIndex} must stay tappable`);
+    assert.ok(card.full.includes(`data-slot="${slotIndex}"`), `slot ${slotIndex} needs data-slot`);
+    assert.ok(!card.inner.includes('In another workout'));
   }
+
+  assert.ok(!html.includes('In another workout'));
+  assert.ok(!html.includes('locked'));
 });
 
 test('renderHome: Start is the only accent mark on Home (finding 12)', () => {
@@ -235,15 +238,17 @@ test('renderHome: with no live session, the list shows done checks and no lock l
   assert.ok(!listHtml.includes('in progress'));
 });
 
-test('slotTapAction: with a session live, a tap on any other slot is refused', () => {
-  const state = buildState({ live: { slotIndex: 3 } });
-  for (const slotIndex of [0, 4, 5, 6]) {
-    assert.equal(
-      slotTapAction(state, slotIndex, Date.now()),
-      null,
-      `slot ${slotIndex} must not transition while slot 3 is live`
-    );
-  }
+test('slotTapAction: a tap on another slot starts it and keeps the first in progress', () => {
+  const state = buildState({ live: { slotIndex: 3, cards: [], cardIndex: 2 } });
+
+  const next = slotTapAction(state, 5, Date.now());
+  assert.notEqual(next, null, 'slot 5 is tappable while slot 3 is in progress');
+  assert.equal(next.activeSlot, 5);
+  assert.deepEqual(Object.keys(next.lives).sort(), ['3', '5']);
+  assert.equal(next.lives[3].cardIndex, 2, 'slot 3 keeps the card it was on');
+
+  // A done slot is still refused, for its own reason.
+  assert.equal(slotTapAction(state, 0, Date.now()), null, 'a done slot has no action');
 });
 
 test('slotTapAction: the live slot resumes -- same state, and the caller navigates', () => {
@@ -301,7 +306,7 @@ test('renderHome: done cards have no data-slot and aria-disabled, slotTapAction(
   assert.equal(result, null, 'tapping a done slot should return null');
 });
 
-test('renderHome: row status wording removes "in progress" and only shows checks for done rows, Resume for live row', () => {
+test('renderHome: row status shows checks for done rows and Resume for the live row', () => {
   const state = buildState({ live: { slotIndex: 3 } }); // slots 0-2 done, slot 3 live
   const html = renderHome(state);
   const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
@@ -388,4 +393,102 @@ test('isCardInView: exported function tests both left and right edges', async ()
     { scrollLeft: 50, clientWidth: 200 }
   );
   assert.equal(result3, false, 'card with left edge cut off should return false');
+});
+
+// ---------------------------------------------------------------------------
+// 1.2.0: several workouts can be in progress at once. Each says `Resume`;
+// exactly one row carries Home's single accent button.
+// ---------------------------------------------------------------------------
+
+test('renderHome: two in-progress slots show two Resume tags and one btn-primary', () => {
+  const html = renderHome(
+    buildState({
+      lives: {
+        4: { slotIndex: 4, cardIndex: 1, cards: [] },
+        5: { slotIndex: 5, cardIndex: 3, cards: [] },
+      },
+      activeSlot: null,
+    })
+  );
+
+  const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+
+  assert.equal((stripHtml.match(/wk-resume/g) || []).length, 2, 'both strip cards say Resume');
+  assert.equal((html.match(/btn-primary/g) || []).length, 1, 'still one accent on Home');
+
+  // Slot 4 comes first in orderedWeek order, so it carries the primary and
+  // slot 5 carries a Resume tag in the list.
+  assert.ok(listHtml.includes('data-slot="4"'), 'slot 4 hosts the primary');
+  assert.ok(/class="btn-primary start-btn"[^>]*>Resume</.test(listHtml), 'the primary reads Resume');
+  assert.equal(
+    (listHtml.match(/wk-resume/g) || []).length,
+    1,
+    'slot 5 says Resume as a status; slot 4 says it on the button'
+  );
+});
+
+test('renderHome: the open slot takes the primary even when an earlier slot is in progress', () => {
+  const html = renderHome(
+    buildState({
+      lives: {
+        4: { slotIndex: 4, cardIndex: 1, cards: [] },
+        5: { slotIndex: 5, cardIndex: 3, cards: [] },
+      },
+      activeSlot: 5,
+    })
+  );
+
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+  const primary = /<button type="button" class="btn-primary start-btn" data-slot="(\d+)"/.exec(listHtml);
+  assert.ok(primary, 'expected one primary');
+  assert.equal(primary[1], '5');
+  assert.equal((html.match(/btn-primary/g) || []).length, 1);
+});
+
+test('renderHome: three in-progress slots, none open -- three Resume tags on the strip', () => {
+  const html = renderHome(
+    buildState({
+      lives: {
+        3: { slotIndex: 3, cardIndex: 0, cards: [] },
+        4: { slotIndex: 4, cardIndex: 0, cards: [] },
+        6: { slotIndex: 6, cardIndex: 0, cards: [] },
+      },
+      activeSlot: null,
+    })
+  );
+  const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
+  assert.equal((stripHtml.match(/wk-resume/g) || []).length, 3);
+  assert.equal((html.match(/btn-primary/g) || []).length, 1);
+});
+
+test('renderHome: with nothing in progress the primary reads Start, on nextUp', () => {
+  const html = renderHome(buildState());
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+  assert.ok(/class="btn-primary start-btn" data-slot="3"[^>]*>Start</.test(listHtml));
+  assert.ok(!html.includes('wk-resume'));
+});
+
+// ---------------------------------------------------------------------------
+// The lock is gone from the source, not just from the render.
+// ---------------------------------------------------------------------------
+
+test('no `locked` state or "In another workout" copy survives in the UI source', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const path = (await import('node:path')).default;
+  const uiDir = path.join(import.meta.dirname, '../src/ui');
+
+  const files = readdirSync(uiDir).filter((f) => f.endsWith('.js') || f === 'app.css');
+  assert.ok(files.includes('app.css'));
+  assert.ok(files.includes('home.js'));
+
+  // Comments may still explain what was removed; code may not use it.
+  const stripComments = (text) =>
+    text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  for (const file of files) {
+    const code = stripComments(readFileSync(path.join(uiDir, file), 'utf8'));
+    assert.ok(!code.includes('locked'), `${file} still carries a locked state`);
+    assert.ok(!code.includes('In another workout'), `${file} still carries the lock copy`);
+  }
 });

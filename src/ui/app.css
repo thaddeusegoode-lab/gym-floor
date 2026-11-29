@@ -350,22 +350,10 @@ textarea:focus-visible,
   color: var(--text);
 }
 
-/* Finding 14: a card locked behind a live session elsewhere. Dimming it to
-   opacity put its words and number below the text floor and read as
-   "accidentally greyed out" rather than "not now, and here is why" --
-   which the card's own status now says. This replaces every other state
-   the card could be in: one fact at a time. */
-.wk-card.locked {
-  background: var(--ground);
-  border-color: var(--border);
-  color: var(--muted);
-  cursor: default;
-}
-
-.wk-card.locked .workout-num,
-.wk-card.locked .word {
-  color: var(--muted);
-}
+/* 1.2.0: the card state for "another workout is open" is gone with the
+   lock itself -- every unfinished workout is reachable, so no card needs
+   an unavailable look. A card with a session waiting carries `Resume` in
+   its status instead (.wk-resume below). */
 
 .wk-words {
   margin-top: 4px;
@@ -393,11 +381,14 @@ textarea:focus-visible,
   color: var(--muted);
 }
 
-/* Finding 3's two-token rule: --accent fills and strokes only, so the
-   Resume word takes --accent-soft, never --accent. */
+/* `Resume` is a status, not the action: up to seven workouts can have a
+   session waiting at once, and the One Voice Rule gives the accent to the
+   one button that acts. So the word is --muted here, the same voice as
+   EXTRA and the card tag, and the primary stays Home's only red. (It was
+   --accent-soft in 1.1.0, when exactly one card could ever show it.) */
 .wk-resume {
   font-size: var(--fs-12);
-  color: var(--accent-soft);
+  color: var(--muted);
 }
 
 .week-list {
@@ -414,7 +405,7 @@ textarea:focus-visible,
   padding: 12px 14px;
   margin-bottom: 8px;
   /* Both reserved so state can colour an edge without reflowing the column:
-     the 3px left rule for active/next, the 1px frame for locked. */
+     the 3px left rule for next, the 1px frame for the rest. */
   border: 1px solid transparent;
   border-left: 3px solid transparent;
 }
@@ -436,24 +427,6 @@ button.ew-open {
   gap: 10px;
   border-left-color: var(--border-strong);
   padding: 14px;
-}
-
-/* Finding 14: a row whose workout is unavailable because a live session
-   is open elsewhere. Dimming it to opacity .45 put its words at 4.0:1 and
-   its number at 2.2:1, and read as "accidentally greyed out" rather than
-   "not now" -- the row's own status now says so in words ("in progress").
-   The strip above is Home's picker and enforces the actual lock; this row
-   is only ever a status display. */
-.row.locked {
-  background: var(--ground);
-  border-color: var(--border);
-  color: var(--muted);
-  cursor: default;
-}
-
-.row.locked .workout-num,
-.row.locked .row-pairing .word {
-  color: var(--muted);
 }
 
 .row-top {

@@ -19,26 +19,24 @@ function wordsHtml(pairing) {
 // ---------------------------------------------------------------------------
 // Week strip: Home's one picker. Seven tappable cards, in orderedWeek
 // order, let Henry jump to any of the seven workouts, not just the
-// recommended one. `next` tracks nextUp(slots) specifically (not the live
-// slot) -- it marks what's up next regardless of whether a different slot
-// is mid-session. `live`/`locked` are about the live session itself: the
-// in-progress card stays tappable (to resume); every other card is locked
-// (tapping it is a no-op, enforced in bindHome) while a session is open.
+// recommended one. Nothing on this strip is unavailable because of
+// something else: since 1.2.0 a workout in progress no longer blocks the
+// other six, because the rack Henry can reach decides the order, not the
+// app. Only a finished workout stops being a control, and it says so.
 //
-// Finding 12: a locked card shows one fact, not three -- the lock replaces
-// "next"/"done"/the EXTRA tag entirely rather than layering on top of them.
-// Finding 14: the lock is `--ground`/`--border`/`--muted` plus a status
-// that says why, not opacity.
+// `next` tracks nextUp(slots) specifically -- what is up next, regardless
+// of what is mid-session. `live` is "this workout has a session waiting",
+// and any number of cards can carry it. `open` is the single card the
+// session screen has open, and it is only a scroll anchor (see bindHome).
+//
+// Finding 12: a card shows one fact, not three.
 // ---------------------------------------------------------------------------
-function cardStatusHtml(item, isLiveCard, isLocked) {
-  if (isLiveCard) {
+function cardStatusHtml(item, isInProgress) {
+  if (isInProgress) {
     return h`<span class="wk-resume">Resume</span>`;
   }
   if (item.done) {
     return h`<span class="check" aria-hidden="true">&#10003;</span>`;
-  }
-  if (isLocked) {
-    return 'In another workout';
   }
   if (item.tier !== 'rec') {
     return h`<span class="wk-extra">EXTRA</span>`;
@@ -46,37 +44,34 @@ function cardStatusHtml(item, isLiveCard, isLocked) {
   return '';
 }
 
-function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
-  const isLiveCard = isLive && item.slotIndex === liveSlotIndex;
+function renderCard(item, nextSlotIndex, inProgress, openSlotIndex) {
+  const isInProgress = inProgress.has(item.slotIndex);
   const isDone = item.done;
-  const isLocked = isLive && !isLiveCard;
   const words = wordsHtml(item.pairing);
-  const status = cardStatusHtml(item, isLiveCard, isLocked);
+  const status = cardStatusHtml(item, isInProgress);
   const groups = item.pairing.groups.join(' and ');
 
   const classes = ['wk-card'];
-  if (isLocked) {
-    classes.push('locked');
-  }
-  if (item.done) {
+  if (isDone) {
     classes.push('done');
   }
-  if (item.slotIndex === nextSlotIndex && !isLocked) {
+  if (item.slotIndex === nextSlotIndex) {
     classes.push('next');
   }
-  if (isLiveCard) {
+  if (isInProgress) {
     classes.push('live');
   }
+  if (item.slotIndex === openSlotIndex) {
+    classes.push('open');
+  }
 
-  const ariaDisabled = (isLocked || isDone) ? ' aria-disabled="true"' : '';
-  const dataSlot = (isDone) ? '' : ` data-slot="${item.slotIndex}"`;
-  const ariaLabel = isLiveCard
+  const ariaDisabled = isDone ? ' aria-disabled="true"' : '';
+  const dataSlot = isDone ? '' : ` data-slot="${item.slotIndex}"`;
+  const ariaLabel = isInProgress
     ? `Resume workout ${item.n}, ${groups}`
-    : isLocked
-      ? `Workout ${item.n}, ${groups}. Not available while another workout is open.`
-      : isDone
-        ? `Workout ${item.n}, ${groups}. Done.`
-        : `Open workout ${item.n}, ${groups}`;
+    : isDone
+      ? `Workout ${item.n}, ${groups}. Done.`
+      : `Open workout ${item.n}, ${groups}`;
 
   return h`<button type="button" class="${classes.join(' ')}"${raw(dataSlot)}${raw(ariaDisabled)} aria-label="${ariaLabel}">
     <span class="workout-num">${String(item.n)}</span>
@@ -86,26 +81,35 @@ function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
 }
 
 // ---------------------------------------------------------------------------
-// A week row. The strip above is the picker now, so a row carries no
-// action of its own: no data-slot, no button, no tap handler. The one
-// exception is the active (next-up, or live) row, which still hosts the
-// full-width Start/Resume primary -- that is a real <button> in its own
-// right, and the one accent on Home.
+// A week row. The strip above is the picker, so a row carries no action of
+// its own: no data-slot, no button, no tap handler. The one exception is
+// the primary row, which hosts the full-width Start/Resume button -- a real
+// <button>, and the one accent on Home.
+//
+// A row whose workout is in progress but is not the primary says `Resume`
+// as a status, not as a second red: with up to seven workouts open at once,
+// the One Voice Rule means one of them gets the button and the rest get a
+// word.
 // ---------------------------------------------------------------------------
-function rowStatusHtml(item, isLockedElsewhere) {
-  if (!item.done) return '';
-  return h`<span class="row-status"><span class="check" aria-hidden="true">&#10003;</span></span>`;
+function rowStatusHtml(item, isInProgress) {
+  if (item.done) {
+    return h`<span class="row-status"><span class="check" aria-hidden="true">&#10003;</span></span>`;
+  }
+  if (isInProgress) {
+    return h`<span class="row-status"><span class="wk-resume">Resume</span></span>`;
+  }
+  return '';
 }
 
-function renderRow(item, activeSlotIndex, isLive) {
-  const isActive = item.slotIndex === activeSlotIndex;
-  const isLockedElsewhere = isLive && !isActive;
+function renderRow(item, primarySlotIndex, inProgress) {
+  const isInProgress = inProgress.has(item.slotIndex);
+  const isPrimary = !item.done && item.slotIndex === primarySlotIndex;
   const words = wordsHtml(item.pairing);
   const groups = item.pairing.groups.join(' and ');
   const left = h`<span class="row-left"><span class="workout-num workout-num--lg">${String(item.n)}</span><span class="row-pairing">${raw(words)}</span></span>`;
 
-  if (isActive) {
-    const label = isLive ? 'Resume' : 'Start';
+  if (isPrimary) {
+    const label = isInProgress ? 'Resume' : 'Start';
     return h`<div class="row next">
       <span class="row-top">${raw(left)}</span>
       <button type="button" class="btn-primary start-btn" data-slot="${item.slotIndex}" aria-label="${label} workout ${item.n}, ${groups}">${label}</button>
@@ -113,16 +117,46 @@ function renderRow(item, activeSlotIndex, isLive) {
   }
 
   const classes = ['row'];
-  if (isLockedElsewhere) {
-    classes.push('locked');
-  } else if (item.done) {
+  if (item.done) {
     classes.push('done');
   }
 
   return h`<div class="${classes.join(' ')}">
     ${raw(left)}
-    ${raw(rowStatusHtml(item, isLockedElsewhere))}
+    ${raw(rowStatusHtml(item, isInProgress))}
   </div>`;
+}
+
+/**
+ * The slotIndexes with a session waiting, as a Set of numbers (`state.lives`
+ * is keyed by string, as every object is).
+ *
+ * @param {object} state
+ * @returns {Set<number>}
+ */
+export function inProgressSlots(state) {
+  return new Set(Object.keys(state.lives || {}).map(Number));
+}
+
+/**
+ * Which row carries Home's one accent button: the workout on screen if one
+ * is open, else the first one in progress (in `orderedWeek` order, so the
+ * list reads top-down), else what is up next. Null when the week is done.
+ *
+ * @param {object} state
+ * @param {object[]} rows - orderedWeek(state.week.slots)
+ * @param {Set<number>} inProgress
+ * @returns {number|null}
+ */
+export function primarySlot(state, rows, inProgress) {
+  if (state.activeSlot !== null && state.activeSlot !== undefined) {
+    return state.activeSlot;
+  }
+  const resumable = rows.find((row) => !row.done && inProgress.has(row.slotIndex));
+  if (resumable) {
+    return resumable.slotIndex;
+  }
+  return nextUp(state.week.slots);
 }
 
 /**
@@ -137,19 +171,19 @@ export function renderHome(state, params = {}) {
   const rows = orderedWeek(slots);
   const { done, total } = summary(slots);
   const weekN = weekNumber(state.week.key);
-  const open = activeLive(state);
-  const isLive = Boolean(open);
-  const activeSlotIndex = isLive ? open.slotIndex : nextUp(slots);
-  const liveSlotIndex = isLive ? open.slotIndex : null;
   const nextSlotIndex = nextUp(slots);
+  const inProgress = inProgressSlots(state);
+  const open = activeLive(state);
+  const openSlotIndex = open ? open.slotIndex : null;
+  const primarySlotIndex = primarySlot(state, rows, inProgress);
 
   const recRows = rows.filter((row) => row.tier === 'rec');
   const extraRows = rows.filter((row) => row.tier !== 'rec');
 
-  const recHtml = recRows.map((row) => renderRow(row, activeSlotIndex, isLive)).join('');
-  const extraHtml = extraRows.map((row) => renderRow(row, activeSlotIndex, isLive)).join('');
+  const recHtml = recRows.map((row) => renderRow(row, primarySlotIndex, inProgress)).join('');
+  const extraHtml = extraRows.map((row) => renderRow(row, primarySlotIndex, inProgress)).join('');
   const stripHtml = rows
-    .map((row) => renderCard(row, nextSlotIndex, isLive, liveSlotIndex))
+    .map((row) => renderCard(row, nextSlotIndex, inProgress, openSlotIndex))
     .join('');
 
   return h`
@@ -169,13 +203,10 @@ export function renderHome(state, params = {}) {
 }
 
 /**
- * The whole state transition behind a strip-card tap, extracted so the bug
- * it closes can be tested without a DOM.
- *
- * `startSession` returns the state *unchanged* when a session is already
- * live -- it expects the caller to resume instead. With a session open,
- * tapping any other workout must not land Henry in it with no message: the
- * task he chose is impossible and the UI has to say so (finding 1).
+ * The whole state transition behind a strip-card tap, extracted so it can
+ * be tested without a DOM. A finished workout is the only tap with no
+ * action -- `startSession` starts the slot or resumes the session already
+ * waiting there, whatever else is in progress.
  *
  * @param {object} state
  * @param {number} slotIndex
@@ -185,10 +216,6 @@ export function renderHome(state, params = {}) {
 export function slotTapAction(state, slotIndex, now) {
   const slot = state.week.slots[slotIndex];
   if (slot && slot.doneSessionId) {
-    return null;
-  }
-  const open = activeLive(state);
-  if (open && open.slotIndex !== slotIndex) {
     return null;
   }
   return startSession(state, slotIndex, now);
@@ -209,9 +236,9 @@ export function isCardInView(card, strip) {
 }
 
 /**
- * Wires up Home's interactions: tapping a strip card, or the active row's
- * Start/Resume button, starts/resumes that slot's session and navigates to
- * it. The list rows below carry no action of their own. The Maxes/
+ * Wires up Home's interactions: tapping a strip card, or the primary row's
+ * Start/Resume button, starts or resumes that slot's session and navigates
+ * to it. The list rows below carry no action of their own. The Maxes/
  * History/Edit week links used to live here too -- the bottom tab bar
  * (tabs.js, bound by app.js) replaces them.
  *
@@ -239,11 +266,17 @@ export function bindHome(root, store, nav) {
     }
   });
 
-  // Scrolls the strip so the next (or, if a session is live, the live)
-  // card is in view -- without animating the page itself. `scrollIntoView`
-  // is absent in some test/headless DOMs, hence the typeof guard.
+  // Scrolls the strip to the card Home is organised around: the workout
+  // the session screen has open, else the first one in progress (DOM order
+  // is orderedWeek order), else what is up next -- without animating the
+  // page itself. `scrollIntoView` is absent in some test/headless DOMs,
+  // hence the typeof guard.
   const strip = root.querySelector('.week-strip');
-  const target = strip && (strip.querySelector('.wk-card.live') || strip.querySelector('.wk-card.next'));
+  const target =
+    strip &&
+    (strip.querySelector('.wk-card.open') ||
+      strip.querySelector('.wk-card.live') ||
+      strip.querySelector('.wk-card.next'));
   if (strip && target && typeof target.scrollIntoView === 'function') {
     const inView = isCardInView(target, strip);
     if (!inView) {
