@@ -170,6 +170,21 @@ function boot() {
   nav.go(state.live ? 'session' : 'home');
 
   // ---------------------------------------------------------------------
+  // Coming back to the app. ensureWeek and reconcileLive used to run only
+  // at boot, and an installed app is rarely killed: left open across
+  // midnight Sunday it kept showing last week's done flags, and a session
+  // abandoned the day before stayed "in progress" forever. One listener
+  // here covers every screen (store.set re-renders), which is also why
+  // lift.js no longer keeps its own.
+  // ---------------------------------------------------------------------
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+    store.set((s) => reconcileLive(ensureWeek(s, new Date()), Date.now()));
+  });
+
+  // ---------------------------------------------------------------------
   // Service worker: register after the first render so it never delays
   // paint. Gated to https or localhost -- service workers refuse to
   // register on plain http anywhere else, and this keeps the guard

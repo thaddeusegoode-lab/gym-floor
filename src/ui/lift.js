@@ -273,8 +273,11 @@ export function renderLiftCard(state, card, { now }) {
 // bind: wires up a rendered lift/superset/core card. Operates on whichever
 // card is current (state.live.cardIndex) -- this screen only ever shows
 // that one card.
+//
+// Coming back to a backgrounded app is app.js's single visibilitychange
+// listener (it also re-runs ensureWeek/reconcileLive); the rest-bar tick
+// below only has to cover the app staying open.
 // ---------------------------------------------------------------------------
-let visibilityBound = false;
 
 function act(store, updater) {
   store.set((s) => touch(updater(s), Date.now()));
@@ -370,15 +373,6 @@ export function bindLiftCard(root, store, nav) {
   on(root, '.figure', 'click', () => {
     act(store, (s) => ({ ...s, ui: { ...(s.ui || {}), paused: !(s.ui && s.ui.paused) } }));
   });
-
-  if (!visibilityBound) {
-    visibilityBound = true;
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        store.set((s) => s);
-      }
-    });
-  }
 
   if (root.__tick) {
     clearInterval(root.__tick);
