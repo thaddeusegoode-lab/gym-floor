@@ -61,6 +61,30 @@ export function h(strings, ...values) {
 }
 
 /**
+ * Announces `message` in the app's one polite live region (index.html).
+ *
+ * The region lives outside `#app` on purpose: an announcement written into
+ * a screen is destroyed by that screen's next re-render, which for the rest
+ * timer is the very same tick. Cleared first and written on a later task so
+ * assistive tech sees a real mutation even when the message repeats.
+ *
+ * @param {string} message
+ */
+export function announce(message) {
+  if (typeof document === 'undefined') return;
+  const region = document.getElementById('live-region');
+  if (!region) return;
+  region.textContent = '';
+  if (typeof setTimeout === 'function') {
+    setTimeout(() => {
+      region.textContent = message;
+    }, 50);
+  } else {
+    region.textContent = message;
+  }
+}
+
+/**
  * Delegated event listener: listens for `event` on `root`, and invokes
  * `handler(event, matchedElement)` for the nearest ancestor of the actual
  * target (inclusive) matching `selector`, as long as that ancestor is

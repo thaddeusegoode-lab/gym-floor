@@ -17,7 +17,7 @@ import { h, raw, on } from './dom.js';
  * @returns {string}
  */
 export function renderSheet({ title, body }) {
-  return h`<div class="backdrop enter" data-sheet-close></div><div class="sheet enter" role="dialog"><div class="handle"></div><h3>${title}</h3>${raw(body)}</div>`;
+  return h`<div class="backdrop enter" data-sheet-close></div><div class="sheet enter" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><h2 id="sheet-title" tabindex="-1">${title}</h2><div class="handle"></div>${raw(body)}</div>`;
 }
 
 /**
@@ -35,6 +35,16 @@ export function bindSheet(root, { onClose }) {
     onClose();
   });
 
+  // Finding 28: a dialog that cannot be dismissed from the keyboard, and
+  // never moved focus into itself, was a modal in look only. Scoped to the
+  // sheet so the listener dies with the screen's offAll().
+  on(root, '.sheet', 'keydown', (evt) => {
+    if (evt.key === 'Escape') {
+      evt.preventDefault();
+      onClose();
+    }
+  });
+
   const sheetEl = root.querySelector ? root.querySelector('.sheet') : null;
   const backdropEl = root.querySelector ? root.querySelector('.backdrop') : null;
   if (sheetEl || backdropEl) {
@@ -42,6 +52,10 @@ export function bindSheet(root, { onClose }) {
     schedule(() => {
       if (sheetEl && sheetEl.classList) sheetEl.classList.remove('enter');
       if (backdropEl && backdropEl.classList) backdropEl.classList.remove('enter');
+      const titleEl = sheetEl && sheetEl.querySelector ? sheetEl.querySelector('#sheet-title') : null;
+      if (titleEl && typeof titleEl.focus === 'function') {
+        titleEl.focus();
+      }
     });
   }
 }

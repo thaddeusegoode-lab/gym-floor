@@ -2,7 +2,7 @@
 // cards (bodyweight, no percent/max math) share this same renderer; cardio
 // is Task 11's.
 
-import { h, raw, on } from './dom.js';
+import { h, raw, on, announce } from './dom.js';
 import { LIFTS, CORE } from '../program.js';
 import { pairingFor } from '../week.js';
 import {
@@ -179,7 +179,7 @@ function restPercent(restMs) {
 // the screen, which would restart the figure's WebP and snap the open
 // `<details class="howto">` shut every second.
 function restHtml(restMs, rowIndex) {
-  return h`<div class="rest" data-rest="${rowIndex}"><div class="rest-fill" style="width:${restPercent(restMs)}%"></div><span class="rest-time">${format(restMs)}</span></div>`;
+  return h`<div class="rest" data-rest="${rowIndex}" role="timer" aria-live="off" aria-label="Rest"><div class="rest-fill" style="width:${restPercent(restMs)}%"></div><span class="rest-time">${format(restMs)}</span></div>`;
 }
 
 /**
@@ -244,7 +244,7 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
   return h`<div class="${raw(classes.join(' '))}" data-row="${rowIndex}">
     <span class="set-label">${label}</span>
     <button type="button" class="chip" data-nudge="${rowIndex}">${chipText(row)}</button>
-    <button type="button" class="${raw(checkClasses)}" data-check="${rowIndex}">✓</button>
+    <button type="button" class="${raw(checkClasses)}" data-check="${rowIndex}" aria-pressed="${row.checked ? 'true' : 'false'}" aria-label="${label} — ${chipText(row)}">${row.checked ? '✓' : ''}</button>
   </div>${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}${raw(rowMs > 0 ? restHtml(rowMs, rowIndex) : '')}`;
 }
 
@@ -417,6 +417,8 @@ export function bindLiftCard(root, store, nav) {
         if (navigator.vibrate) {
           navigator.vibrate(200);
         }
+        // The only other end-of-rest signal is a 200ms buzz.
+        announce('Rest over');
         // Only a rest reaching zero changes the markup (the bar goes
         // away), so only that re-renders -- and re-binding stops this
         // interval if no rest is left.

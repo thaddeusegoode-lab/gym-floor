@@ -245,7 +245,7 @@ test('renderSheet: backdrop + sheet markup with handle, title, body', () => {
   assert.ok(html.includes('data-sheet-close'));
   assert.ok(html.includes('class="sheet enter"'));
   assert.ok(html.includes('class="handle"'));
-  assert.ok(html.includes('<h3>Barbell Bench Press</h3>'));
+  assert.ok(html.includes('<h2 id="sheet-title" tabindex="-1">Barbell Bench Press</h2>'));
   assert.ok(html.includes('<p>hi</p>'));
 });
 

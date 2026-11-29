@@ -718,7 +718,7 @@ button.ew-chev {
   border-radius: 50%;
   border: 2px solid var(--muted);
   background: transparent;
-  color: transparent;
+  color: var(--ground);
   font-size: var(--fs-14);
   cursor: pointer;
 }
@@ -1271,7 +1271,7 @@ button.ew-chev {
   overflow-y: auto;
   background: var(--surface);
   border-radius: 24px 24px 0 0;
-  padding: 10px 18px calc(24px + env(safe-area-inset-bottom));
+  padding: 18px 18px calc(24px + env(safe-area-inset-bottom));
   z-index: 21;
   transform: translateY(0);
   transition: transform 0.25s ease;
@@ -1339,20 +1339,22 @@ button.ew-chev {
   }
 }
 
+/* Finding 28: this was a 36px drag grabber with no drag binding -- a
+   control that looked draggable and was not. It is a plain rule under the
+   title now, which is what it actually is. */
 .sheet .handle {
-  width: 36px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border-strong);
-  margin: 6px auto 14px;
+  height: 1px;
+  background: var(--border);
+  margin: 0 0 14px;
 }
 
-.sheet h3 {
+.sheet h2 {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--fs-22);
   color: var(--text);
-  margin: 0 0 14px;
+  margin: 0 0 10px;
+  outline: none;
 }
 
 .sheet .btn-primary {

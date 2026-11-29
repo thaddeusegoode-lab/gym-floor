@@ -187,7 +187,11 @@ function boot() {
     .catch(() => {});
 
   const nav = createNav(store, root);
-  nav.go(state.live ? 'session' : 'home');
+  // A live session always wins -- Henry reopening the app mid-workout wants
+  // the card he was on. Otherwise the hash is the router, at boot as much as
+  // on a hashchange: reloading (or reopening the installed app) on #maxes
+  // used to land on Home and rewrite the hash underneath you.
+  nav.go(state.live ? 'session' : screenFromHash());
 
   // ---------------------------------------------------------------------
   // Coming back to the app. ensureWeek and reconcileLive used to run only

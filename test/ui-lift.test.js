@@ -38,7 +38,10 @@ test('renderLiftCard: bench (lift) card shows name, progress strip, rows, last t
   // Progress strip ("1 of 8") moved to the session top bar (session.js) --
   // renderLiftCard no longer carries it directly.
 
-  const rowCount = (html.match(/175 lb × 5/g) || []).length;
+  // Scoped to the chip: since finding 7 each check button also names the
+  // set it toggles ("Set 1 — 175 lb × 5"), so the bare string appears twice
+  // per row.
+  const rowCount = (html.match(/data-nudge="\d+">175 lb × 5</g) || []).length;
   assert.equal(rowCount, 4);
 
   assert.ok(html.includes('First time'));
@@ -331,4 +334,51 @@ test('renderLiftCard: a row checked 5s ago renders neither check-pop nor row-fla
 
   assert.equal(classesForRow(html, 0), 'row checked');
   assert.ok(html.includes('class="check" data-check="0"'));
+});
+
+// ---------------------------------------------------------------------------
+// Finding 7: checked state was carried by fill colour alone, and the glyph
+// sat in the DOM of *every* row with `color: transparent` -- so an unchecked
+// set announced "tick". Finding 16: the rest bar had no name and no live
+// region, and the only end-of-rest signal was a 200ms buzz.
+// ---------------------------------------------------------------------------
+
+test('renderLiftCard: a check button carries its pressed state and names the set', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const html = renderLiftCard(state, state.live.cards[0], { now });
+
+  assert.ok(html.includes('data-check="0" aria-pressed="false" aria-label="Set 1 — 175 lb × 5"'));
+  const checks = html.match(/data-check="\d+" aria-pressed="(?:true|false)"/g) || [];
+  assert.equal(checks.length, 4, 'every set row reports its state');
+});
+
+test('renderLiftCard: the tick is only in the DOM of a row that is actually checked', () => {
+  const now = Date.now();
+  const state = buildState(now);
+
+  const before = renderLiftCard(state, state.live.cards[0], { now });
+  assert.ok(!before.includes('✓'), 'an unchecked card has no tick to announce');
+
+  const after = checkRow(state, 0, 0, now);
+  const html = renderLiftCard(after, after.live.cards[0], { now: now + 1000 });
+  assert.equal((html.match(/✓/g) || []).length, 1);
+  assert.ok(html.includes('aria-pressed="true"'));
+});
+
+test('renderLiftCard: a superset check names its own half', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const html = renderLiftCard(state, state.live.cards[3], { now });
+  assert.match(html, /aria-label="1A — [^"]+"/);
+});
+
+test('renderLiftCard: the rest bar is a named timer that does not announce every second', () => {
+  const now = Date.now();
+  const state = withRest(buildState(now), 0, 0, now + 60000);
+  const html = renderLiftCard(state, state.live.cards[0], { now });
+
+  assert.ok(html.includes('role="timer"'));
+  assert.ok(html.includes('aria-label="Rest"'));
+  assert.ok(html.includes('aria-live="off"'), 'a per-second countdown must not be a live region');
 });
