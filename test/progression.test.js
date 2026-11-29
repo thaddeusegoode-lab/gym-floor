@@ -12,14 +12,55 @@ test('evaluateLift: all rows hit returns deltaSteps +1 and streak 0', () => {
   assert.deepEqual(result, { deltaSteps: 1, streak: 0 });
 });
 
-test('evaluateLift: one row short returns deltaSteps 0 and streak 1', () => {
+// Spec: "If two consecutive sessions miss reps on two or more sets, adjust
+// drops." A session missing one set is not such a session, so it neither
+// drops nor starts (nor continues) a streak.
+test('evaluateLift: one row short returns deltaSteps 0 and streak 0', () => {
   const rows = [
     { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
     { weight: 185, reps: 4, prescribedWeight: 185, prescribedReps: 5, checked: true },
     { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
   ];
-  const result = evaluateLift(rows, 0);
-  assert.deepEqual(result, { deltaSteps: 0, streak: 1 });
+  assert.deepEqual(evaluateLift(rows, 0), { deltaSteps: 0, streak: 0 });
+});
+
+test('evaluateLift: one row short resets a streak already running', () => {
+  const rows = [
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
+    { weight: 185, reps: 4, prescribedWeight: 185, prescribedReps: 5, checked: true },
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
+  ];
+  assert.deepEqual(evaluateLift(rows, 1), { deltaSteps: 0, streak: 0 });
+});
+
+test('evaluateLift: a one-short session between two 2+-short sessions prevents the drop', () => {
+  const twoShort = [
+    { weight: 185, reps: 4, prescribedWeight: 185, prescribedReps: 5, checked: true },
+    { weight: 185, reps: 4, prescribedWeight: 185, prescribedReps: 5, checked: true },
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
+  ];
+  const oneShort = [
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
+    { weight: 185, reps: 4, prescribedWeight: 185, prescribedReps: 5, checked: true },
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
+  ];
+
+  let streak = 0;
+  ({ streak } = evaluateLift(twoShort, streak));
+  assert.equal(streak, 1);
+  ({ streak } = evaluateLift(oneShort, streak));
+  assert.equal(streak, 0, 'the streak breaks');
+
+  const third = evaluateLift(twoShort, streak);
+  assert.deepEqual(third, { deltaSteps: 0, streak: 1 }, 'so the next 2+-short session only starts a new streak');
+});
+
+test('evaluateLift: a full success resets the streak and steps up', () => {
+  const allHit = [
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
+  ];
+  assert.deepEqual(evaluateLift(allHit, 1), { deltaSteps: 1, streak: 0 });
 });
 
 test('evaluateLift: two rows short with streak 0 returns deltaSteps 0 and streak 1', () => {
@@ -106,6 +147,7 @@ test('applyProgression: an unchecked set is absent from `sets` and still counts 
   const result = applyProgression({ adjusts: {}, streaks: {} }, session);
 
   assert.equal(result.adjusts['barbell-bench-press'], undefined);
+  assert.equal(result.streaks['barbell-bench-press'], 0, 'one short does not start a streak');
 });
 
 test('applyProgression: two unchecked sets with a streak already running drops the adjust', () => {
@@ -180,6 +222,7 @@ test('evaluateLift: expectedSets beyond the rows given counts the missing sets a
   ];
   assert.deepEqual(evaluateLift(rows, 0, 4), { deltaSteps: 0, streak: 1 });
   assert.deepEqual(evaluateLift(rows, 1, 4), { deltaSteps: -1, streak: 0 });
+  assert.deepEqual(evaluateLift(rows, 0, 3), { deltaSteps: 0, streak: 0 });
   assert.deepEqual(evaluateLift(rows, 0, 2), { deltaSteps: 1, streak: 0 });
 });
 

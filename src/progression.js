@@ -12,8 +12,10 @@ import { LIFTS, PAIRINGS } from './program.js';
  *
  * Returns:
  * - `{ deltaSteps: 1, streak: 0 }` when nothing was short (full success)
- * - `{ deltaSteps: 0, streak: 1 }` when one set was short, or on the first
- *   session with two or more short
+ * - `{ deltaSteps: 0, streak: 0 }` when exactly one set was short -- the
+ *   drop rule counts only sessions missing two or more, so one miss breaks
+ *   the streak rather than building it
+ * - `{ deltaSteps: 0, streak: 1 }` on the first session with two or more short
  * - `{ deltaSteps: -1, streak: 0 }` on a second consecutive 2+-short session
  * - `{ deltaSteps: 0, streak }` when nothing was expected or logged
  *
@@ -48,7 +50,10 @@ export function evaluateLift(rows, streak = 0, expectedSets = undefined) {
   }
 
   if (shortCount === 1) {
-    return { deltaSteps: 0, streak: 1 };
+    // Spec: "If two consecutive sessions miss reps on two or more sets,
+    // adjust drops." A session missing one set is not one of those, so it
+    // breaks the streak instead of starting or continuing it.
+    return { deltaSteps: 0, streak: 0 };
   }
 
   if (streak >= 1) {
