@@ -297,16 +297,41 @@ function setUiMaxes(state, patch) {
   return { ...state, ui: { ...(state.ui || {}), maxes: { ...(state.ui && state.ui.maxes), ...patch } } };
 }
 
-function saveCurrent(state) {
+/**
+ * Saves whatever the open sheet / setup step is editing, then recomputes
+ * the live session's unchecked rows for that lift.
+ *
+ * `recomputeRows` is a no-op without a live session, so this is
+ * unconditional: the spec's "a mid-session change recomputes that
+ * exercise's remaining unchecked rows immediately" holds however Maxes was
+ * reached (Home -> Maxes, or a lift card's Adjust), not just when there is
+ * a session to return to.
+ *
+ * Exported so tests exercise the handler's exact state transition.
+ *
+ * @param {object} state
+ * @returns {object} new state
+ */
+export function saveCurrent(state) {
   const slug = currentSlug(state);
   const m = state.ui.maxes;
   const step = LIFTS[slug].step;
   const max = candidateMax(m, step);
-  let next = setMax(state, slug, max);
-  if (m.returnTo === 'session') {
-    next = recomputeRows(next, slug);
-  }
-  return next;
+  return recomputeRows(setMax(state, slug, max), slug);
+}
+
+/**
+ * The list's -/+ nudge: move the max one step and recompute the live
+ * session's unchecked rows for that lift. Exported for the same reason as
+ * `saveCurrent`.
+ *
+ * @param {object} state
+ * @param {string} slug
+ * @param {number} dir - +1 or -1
+ * @returns {object} new state
+ */
+export function nudgeAction(state, slug, dir) {
+  return recomputeRows(nudgeMax(state, slug, dir), slug);
 }
 
 /**
@@ -356,7 +381,7 @@ export function bindMaxes(root, store, nav) {
   on(root, '[data-nudge]', 'click', (evt, el) => {
     const slug = el.dataset.nudge;
     const dir = Number(el.dataset.dir);
-    store.set((s) => nudgeMax(s, slug, dir));
+    store.set((s) => nudgeAction(s, slug, dir));
   });
 
   on(root, '[data-setup]', 'click', () => {

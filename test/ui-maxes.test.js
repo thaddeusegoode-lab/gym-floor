@@ -5,9 +5,16 @@ import { ensureWeek, orderedWeek } from '../src/week.js';
 import { LIFTS } from '../src/program.js';
 import { workingWeight, PCT } from '../src/percent.js';
 import { setMax } from '../src/maxes.js';
+import { startSession, checkRow } from '../src/session.js';
 import { createStore } from '../src/store.js';
 import { offAll } from '../src/ui/dom.js';
-import { renderMaxes, liftsInWeek, bindMaxes } from '../src/ui/maxes.js';
+import {
+  renderMaxes,
+  liftsInWeek,
+  bindMaxes,
+  nudgeAction,
+  saveCurrent,
+} from '../src/ui/maxes.js';
 import { renderSheet, bindSheet } from '../src/ui/sheet.js';
 
 // Anchored to Nov 27 2026 (week 2026-W48), matching the other ui-*.test.js
@@ -265,4 +272,94 @@ test('bindSheet: clicking the backdrop (matching [data-sheet-close]) calls onClo
   handler({ target: fakeEl });
 
   assert.equal(closed, true);
+});
+
+// ---------------------------------------------------------------------------
+// Mid-session max changes must recompute the live session's unchecked rows
+// (finding 5 / spec: "A mid-session change recomputes that exercise's
+// remaining unchecked rows immediately"). Previously only the sheet's Save
+// did it, and only when it had been opened from a lift card's Adjust.
+// ---------------------------------------------------------------------------
+
+function liveState() {
+  const now = new Date(2026, 10, 27, 9, 0).getTime();
+  let state = defaultState(new Date(now));
+  state = ensureWeek(state, new Date(now));
+  // Slot 3 is chest-triceps: cards[0] is the bench card.
+  return startSession(state, 3, now);
+}
+
+function benchRowWeights(state) {
+  return state.live.cards[0].rows.map((r) => r.prescribedWeight);
+}
+
+test('nudgeAction: a list nudge recomputes the live session unchecked rows', () => {
+  const state = liveState();
+  const before = benchRowWeights(state);
+
+  const next = nudgeAction(state, 'barbell-bench-press', 1);
+  const after = benchRowWeights(next);
+
+  const step = LIFTS['barbell-bench-press'].step;
+  const reps = state.live.cards[0].rows[0].prescribedReps;
+  const expected = workingWeight({
+    max: 205 + step,
+    reps,
+    step,
+    min: LIFTS['barbell-bench-press'].min,
+  });
+
+  assert.notDeepEqual(after, before, 'rows should have moved');
+  assert.ok(
+    after.every((w) => w === expected),
+    `every unchecked bench row should read ${expected}, got ${after.join(',')}`
+  );
+  assert.deepEqual(next.live.cards[0].rows.map((r) => r.weight), after);
+});
+
+test('nudgeAction: a checked row keeps the weight it was actually lifted at', () => {
+  let state = liveState();
+  state = checkRow(state, 0, 0, Date.now());
+  const lifted = state.live.cards[0].rows[0].weight;
+
+  const next = nudgeAction(state, 'barbell-bench-press', 1);
+
+  assert.equal(next.live.cards[0].rows[0].weight, lifted);
+  assert.notEqual(next.live.cards[0].rows[1].weight, lifted);
+});
+
+test('saveCurrent: saving the sheet recomputes rows even without returnTo session', () => {
+  const state = liveState();
+  const withSheet = {
+    ...state,
+    ui: {
+      maxes: {
+        sheet: 'barbell-bench-press',
+        setup: null,
+        returnTo: null,
+        mode: 'one',
+        value: 245,
+        reps: 5,
+        weight: 200,
+      },
+    },
+  };
+
+  const next = saveCurrent(withSheet);
+  const reps = state.live.cards[0].rows[0].prescribedReps;
+  const lift = LIFTS['barbell-bench-press'];
+  const expected = workingWeight({ max: 245, reps, step: lift.step, min: lift.min });
+
+  assert.ok(
+    benchRowWeights(next).every((w) => w === expected),
+    `rows should read ${expected}, got ${benchRowWeights(next).join(',')}`
+  );
+});
+
+test('nudgeAction: with no live session it is just a max change', () => {
+  const state = buildState();
+  const next = nudgeAction(state, 'barbell-bench-press', -1);
+
+  assert.equal(next.live, null);
+  assert.equal(next.maxes['barbell-bench-press'].max, 205 - LIFTS['barbell-bench-press'].step);
 });
