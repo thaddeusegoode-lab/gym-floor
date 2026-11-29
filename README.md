@@ -8,7 +8,8 @@ A progressive web app for tracking gym workouts with a focus on rest timer manag
 cd apps/workout && npm test
 ```
 
-This runs the full test suite with `node --test`. All 233 tests should pass.
+This runs the full test suite with `node --test`. All 293 tests should pass.
+(`pretest` stamps `sw.js` first, so the service worker is never stale.)
 
 ## Running locally
 
@@ -70,13 +71,24 @@ Henry performs these three checks on his iPhone to verify the deployment:
 
 1. **Offline cold start**: Enable airplane mode, then open the app from the icon. The Home screen should render, showing the week's exercises.
 
-2. **Rest timer and screen wake**: Start a session, check a set to begin the rest timer. Lock the phone for two minutes. Unlock it: the timer should read `0:00` and the screen should have stayed awake during the entire rest period.
+2. **Rest timer and screen wake**: Start a session, check a set to begin the rest timer. Lock the phone for two minutes. Unlock it: the rest timer should read `0:00` (it is computed from timestamps, so backgrounding never pauses it). Separately, with the app open and untouched, the screen should stay awake while a session is running -- the wake lock holds the screen on while the app is in the foreground; it cannot keep anything awake once the phone is locked.
 
 3. **Superset resume**: Mid-superset (with exercise 1A checked), swipe the app away to close it. Reopen it: the app should resume exactly where you left off, displaying exercise 1B with the figure loaded.
 
 ## Releasing
 
-1. Bump the version in `src/version.js` (e.g., from `1.0.0` to `1.0.1`)
+1. Bump `VERSION` in `src/version.js` (e.g., from `1.0.0` to `1.0.1`). Bump
+   it on **any** change to a figure or other asset too, not just code: the
+   service worker's cache name is built from it, so without a bump an
+   updated figure keeps serving from the old cache.
 2. Run the full test suite: `npm test`
 3. Commit the version bump: `git commit -am "bump: version"`
 4. Deploy: `apps/workout/scripts/deploy.sh`
+
+## Storage
+
+All data lives in one `localStorage` key (`gym-floor`) on the phone. Safari
+evicts storage for sites that are not installed after 7 days of disuse, so
+**install the app to the home screen** (see above) rather than using it from
+a Safari tab -- an installed app is exempt. `History -> Export JSON` writes
+the whole state out whenever a backup is wanted.

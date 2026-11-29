@@ -170,6 +170,9 @@ export function buildCards(state, pairingId) {
  */
 export function startSession(state, slotIndex, now) {
   if (state.live) {
+    // Deliberately before ensureWeek: a live session mid-week-rollover
+    // must not have its week reset out from under it here. finishSession
+    // runs ensureWeek when it closes, which is where the rollover lands.
     return state;
   }
   const ensured = ensureWeek(state, new Date(now));
