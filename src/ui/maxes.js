@@ -9,6 +9,7 @@ import { resolveMax, setMax, nudgeMax } from '../maxes.js';
 import { PCT, roundStep, workingWeight, epley } from '../percent.js';
 import { recomputeRows } from '../session.js';
 import { renderSheet, bindSheet } from './sheet.js';
+import { figureImgHtml } from './figure.js';
 
 // ---------------------------------------------------------------------------
 // liftsInWeek: unique lift slugs across the seven slots' pairings, in
@@ -248,7 +249,7 @@ function renderSetup(state, maxesUi) {
     <div class="setup-flow">
       <div class="progress-strip">Setup &middot; ${i + 1} of ${slugs.length}</div>
       <h2 class="ex-name">${lift.name}</h2>
-      <div class="figure-wrap"><img src="./assets/fig/${lift.figure}.webp" alt="${lift.name}"></div>
+      <div class="figure-wrap">${raw(figureImgHtml(lift.figure, lift.name))}</div>
       ${raw(controlsHtml(maxesUi.mode, maxesUi.value, maxesUi.reps, maxesUi.weight, step))}
       <div class="max-preview">${preview}</div>
       <button type="button" class="btn-primary" data-next>Next</button>

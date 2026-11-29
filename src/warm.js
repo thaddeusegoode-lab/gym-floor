@@ -7,6 +7,11 @@ import { orderedWeek } from './week.js';
 // seven pairings, plus the whole CORE_POOL (any of which can show up in a
 // session's rotating core card), deduped. Pure: takes the app's state and
 // returns relative URLs, no DOM/fetch/cache access.
+//
+// Each figure contributes two URLs: the looping animation and its still
+// first frame. The still is what `prefers-reduced-motion` and the figure's
+// own Pause control swap to, and both have to work on a gym floor with no
+// signal, so both get warmed.
 // ---------------------------------------------------------------------------
 export function warmUrls(state) {
   const figureIds = new Set();
@@ -28,5 +33,8 @@ export function warmUrls(state) {
     }
   }
 
-  return [...figureIds].map((id) => `./assets/fig/${id}.webp`);
+  return [...figureIds].flatMap((id) => [
+    `./assets/fig/${id}.webp`,
+    `./assets/fig/${id}-still.webp`,
+  ]);
 }

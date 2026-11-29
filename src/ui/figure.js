@@ -16,8 +16,35 @@ function lastTwoWords(name) {
 }
 
 /**
- * Renders the figure block: the exercise animation image, an optional A/B
- * pill (superset cards), and a "Paused" overlay.
+ * The figure image itself. Every figure ships twice: the looping animation
+ * and a still first frame (`scripts/make-stills.mjs`).
+ *
+ * The looping mannequin is the largest moving thing in the app, so the
+ * animation is served through a `<picture>` whose first source is the still
+ * under `prefers-reduced-motion: reduce` -- CSS cannot stop an animated
+ * WebP, only a different source can. `paused` serves the still outright,
+ * which is what makes the figure's own Pause control true rather than a
+ * scrim drawn over an animation that never stopped.
+ *
+ * @param {string} figureId - id into assets/fig/<figureId>.webp
+ * @param {string} alt - img alt text
+ * @param {object} [opts]
+ * @param {boolean} [opts.paused]
+ * @returns {string}
+ */
+export function figureImgHtml(figureId, alt, { paused = false } = {}) {
+  const still = `./assets/fig/${figureId}-still.webp`;
+  if (paused) {
+    return h`<img src="${still}" alt="${alt}">`;
+  }
+  return h`<picture><source media="(prefers-reduced-motion: reduce)" srcset="${still}"><img src="./assets/fig/${figureId}.webp" alt="${alt}"></picture>`;
+}
+
+/**
+ * Renders the figure block: the exercise animation, an optional A/B pill
+ * (superset cards), and a "Paused" overlay. The block is a real
+ * `<button aria-pressed>` -- it is the session's pause control, and as a
+ * `<div>` with a click handler it existed for pointers only.
  *
  * @param {object} opts
  * @param {string} opts.figureId - id into assets/fig/<figureId>.webp
@@ -36,8 +63,9 @@ export function renderFigure({ figureId, alt = '', pill = null, paused = false }
     pillHtml = h`<div class="pill"><span${raw(aAttr)}>A ${lastTwoWords(pill.a)}</span><span${raw(bAttr)}>B ${lastTwoWords(pill.b)}</span></div>`;
   }
   const pausedHtml = paused ? h`<div class="paused">Paused</div>` : '';
+  const img = figureImgHtml(figureId, alt, { paused });
 
-  return h`<div class="figure">${raw(pillHtml)}<img src="./assets/fig/${figureId}.webp" alt="${alt}">${raw(pausedHtml)}</div>`;
+  return h`<button type="button" class="figure" aria-pressed="${paused ? 'true' : 'false'}" aria-label="Pause animation">${raw(pillHtml)}${raw(img)}${raw(pausedHtml)}</button>`;
 }
 
 function figureIdFor(slug) {

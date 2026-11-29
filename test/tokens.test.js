@@ -147,11 +147,10 @@ test('figure: the A/B pill plate keeps both halves legible over the figure', () 
   assert.ok(contrast(token('text-on-accent'), over(token('accent'), plate)) >= TEXT, 'active half');
 });
 
-test('tokens: app.css and the JS carry no literal colours -- only tokens', () => {
-  const files = ['../src/ui/app.css'];
-  for (const file of files) {
-    const text = readFileSync(path.join(__dirname, file), 'utf8');
-    const literals = text.match(/#[0-9A-Fa-f]{3,8}\b|\brgba?\(/g) || [];
-    assert.deepEqual(literals, [], `${file} should name colours through tokens, found ${literals.join(', ')}`);
-  }
+test('tokens: app.css declares no literal colours -- only tokens', () => {
+  const file = '../src/ui/app.css';
+  // Comments may name a colour they do not set (the figure WebPs' paper).
+  const text = readFileSync(path.join(__dirname, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const literals = text.match(/#[0-9A-Fa-f]{3,8}\b|\brgba?\(/g) || [];
+  assert.deepEqual(literals, [], `${file} should name colours through tokens, found ${literals.join(', ')}`);
 });

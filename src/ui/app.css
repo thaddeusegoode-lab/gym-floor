@@ -504,20 +504,37 @@ textarea:focus-visible,
 
 .figure {
   position: relative;
+  display: block;
   width: 100%;
   aspect-ratio: 1 / 1;
   background: var(--surface);
+  border: none;
   border-radius: 16px;
+  padding: 0;
   overflow: hidden;
   margin-bottom: 10px;
   cursor: pointer;
 }
 
-.figure img {
+.figure picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Finding 2 -- the harshest surface in the app. The upstream WebPs are drawn
+   on near-white paper (#E3E4EA-#FAFAFC): 18:1 against the ground, 354px
+   square, on screen for the whole session. brightness() multiplies in sRGB,
+   so .72 lands the paper at 7.3-8.8:1 and the muscle red at #AE2839 --
+   still unmistakably red, no longer a flashbulb at arm's length. The small
+   saturate() puts back the chroma the multiply takes off the red. */
+.figure img,
+.figure-wrap img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
+  filter: brightness(0.72) saturate(1.04);
 }
 
 .figure .pill {
@@ -1108,11 +1125,10 @@ textarea:focus-visible,
   margin-bottom: 16px;
 }
 
-.figure-wrap img {
+.figure-wrap picture {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  display: block;
 }
 
 .setup-done {
@@ -1332,6 +1348,15 @@ textarea:focus-visible,
   .lift-card .check.pop,
   .screen-enter.enter {
     animation: none;
+  }
+
+  /* The looping figure is the biggest motion in the app. figure.js serves
+     the still first frame through <picture media>, which is the only thing
+     that actually stops an animated WebP; this covers any CSS-animated
+     figure source. */
+  .figure img,
+  .figure-wrap img {
+    animation-play-state: paused;
   }
 }
 
