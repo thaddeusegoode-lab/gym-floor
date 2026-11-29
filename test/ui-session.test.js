@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultState } from '../src/schema.js';
+import { ensureWeek } from '../src/week.js';
+import { startSession, summaryFromLive } from '../src/session.js';
+import { renderSession } from '../src/ui/session.js';
+
+// Slot 3 is the "chest-triceps" pairing: 3 lift cards, 1 superset, 1
+// cardio (index 4), 3 core cards (indices 5-7) -- 8 cards total.
+function buildState(now) {
+  let state = defaultState(new Date(now));
+  state = ensureWeek(state, new Date(now));
+  state = startSession(state, 3, now);
+  return state;
+}
+
+function withCardIndex(state, cardIndex) {
+  return { ...state, live: { ...state.live, cardIndex } };
+}
+
+function withCardioCard(state, patch) {
+  return {
+    ...state,
+    live: {
+      ...state.live,
+      cards: state.live.cards.map((c, i) => (i === 4 ? { ...c, ...patch } : c)),
+    },
+  };
+}
+
+function chipClass(html, machine) {
+  const match = new RegExp(`class="([^"]*)" data-machine="${machine}"`).exec(html);
+  return match ? match[1] : null;
+}
+
+test('renderSession: cardio card (not started) shows four machine chips, treadmill on, 20:00, Start', () => {
+  const now = Date.now();
+  const state = withCardIndex(buildState(now), 4);
+  const html = renderSession(state, {});
+
+  assert.ok(html.includes('Cardio · 5 of 8'));
+  assert.equal(chipClass(html, 'treadmill'), 'chip on');
+  assert.equal(chipClass(html, 'bike'), 'chip');
+  assert.equal(chipClass(html, 'elliptical'), 'chip');
+  assert.equal(chipClass(html, 'stairs'), 'chip');
+
+  assert.ok(html.includes('20:00'));
+  assert.ok(html.includes('Start'));
+  assert.ok(!html.includes('data-done'));
+});
+
+test('renderSession: cardio card 5 min in shows 15:00, Pause, and a Done control', () => {
+  const now = Date.now();
+  const state = withCardioCard(withCardIndex(buildState(now), 4), {
+    cardioStartedAt: now - 5 * 60000,
+  });
+  const html = renderSession(state, {});
+
+  assert.ok(html.includes('15:00'));
+  assert.ok(html.includes('Pause'));
+  assert.ok(html.includes('data-done'));
+});
+
+test('renderSession: a core card with seconds rows renders a chip ending in " s"', () => {
+  const now = Date.now();
+  const base = buildState(now);
+
+  let secondsCardIndex = null;
+  for (let i = 5; i <= 7; i++) {
+    if (base.live.cards[i].rows.some((r) => r.unit === 'seconds')) {
+      secondsCardIndex = i;
+      break;
+    }
+  }
+  assert.notEqual(secondsCardIndex, null, 'expected at least one seconds-based core card in slot 3');
+
+  const state = withCardIndex(base, secondsCardIndex);
+  const html = renderSession(state, {});
+
+  const chipMatch = />(\d+ s)</.exec(html);
+  assert.ok(chipMatch, 'expected a chip reading "<n> s"');
+});
+
+test('renderSession: past the last card renders the Done screen with Back to home and a sets total', () => {
+  const now = Date.now();
+  const base = buildState(now);
+  const state = withCardIndex(base, base.live.cards.length);
+  const html = renderSession(state, {});
+
+  assert.ok(html.includes('Back to home'));
+  assert.ok(html.includes(' sets'));
+});
+
+test('summaryFromLive: two checked bench rows at 175x5 gives sets 2 and lbMoved 1750', () => {
+  const live = {
+    id: 's1',
+    startedAt: 1000,
+    pairingId: 'chest-triceps',
+    cardIndex: 1,
+    cards: [
+      {
+        type: 'lift',
+        skipped: false,
+        exerciseIds: ['barbell-bench-press'],
+        rows: [
+          { checked: true, weight: 175, reps: 5 },
+          { checked: true, weight: 175, reps: 5 },
+          { checked: false, weight: 175, reps: 5 },
+        ],
+      },
+    ],
+  };
+  const summary = summaryFromLive(live, 2000);
+
+  assert.equal(summary.sets, 2);
+  assert.equal(summary.lbMoved, 1750);
+});

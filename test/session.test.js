@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PAIRINGS, LIFTS, CORE_POOL } from '../src/program.js';
+import { PAIRINGS, LIFTS, CORE_POOL, CARDIO } from '../src/program.js';
 import { workingWeight } from '../src/percent.js';
 import { weekKey } from '../src/week.js';
 import { defaultState } from '../src/schema.js';
@@ -21,6 +21,8 @@ import {
   startCardio,
   pauseCardio,
   finishCardio,
+  completeSession,
+  setCardioMachine,
 } from '../src/session.js';
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -537,4 +539,54 @@ test('Review Focus: live started W48, finished in W49, marks the slot in the res
   assert.equal(result.week.key, finishKey);
   assert.equal(result.sessions[0].status, 'done');
   assert.equal(result.week.slots[3].doneSessionId, result.sessions[0].id);
+});
+
+// ---------------------------------------------------------------------------
+// setCardioMachine
+// ---------------------------------------------------------------------------
+
+test('setCardioMachine: sets the cardio card machine when valid', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const cardioIndex = 4;
+  const result = setCardioMachine(state, cardioIndex, 'bike');
+  assert.equal(result.live.cards[cardioIndex].machine, 'bike');
+});
+
+test('setCardioMachine: invalid machine leaves state unchanged', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const cardioIndex = 4;
+  const result = setCardioMachine(state, cardioIndex, 'rowing-machine');
+  assert.equal(result, state);
+});
+
+test('setCardioMachine: only CARDIO.machines values are accepted', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  const cardioIndex = 4;
+  for (const machine of CARDIO.machines) {
+    const result = setCardioMachine(state, cardioIndex, machine);
+    assert.equal(result.live.cards[cardioIndex].machine, machine);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// completeSession
+// ---------------------------------------------------------------------------
+
+test('completeSession: returns state unchanged if there is no live session', () => {
+  const state = defaultState();
+  const result = completeSession(state, NOW);
+  assert.equal(result, state);
+});
+
+test('completeSession: finishSession then applyProgression -- every set hit steps bench up by its 5lb step', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkEveryRow(state);
+  state = finishCardio(state, NOW + 1000);
+
+  const result = completeSession(state, NOW + 2000);
+
+  assert.equal(result.sessions.length, 1);
+  assert.equal(result.live, null);
+  assert.equal(result.week.slots[3].doneSessionId, result.sessions[0].id);
+  assert.equal(result.adjusts['barbell-bench-press'], 5);
 });

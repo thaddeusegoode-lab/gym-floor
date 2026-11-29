@@ -1,16 +1,19 @@
 import { load } from '../schema.js';
 import { ensureWeek } from '../week.js';
-import { reconcileLive } from '../session.js';
+import { reconcileLive, startSession } from '../session.js';
 import { createStore } from '../store.js';
 import { renderHome, bindHome } from './home.js';
+import { renderSession, bindSession } from './session.js';
 import { offAll } from './dom.js';
+import { acquire, release } from './wakelock.js';
 
 // ---------------------------------------------------------------------------
-// Screen registry. Only `home` exists yet; `nav.go` of any other name falls
-// back to `home` (unknown/not-yet-built screens, e.g. 'session').
+// Screen registry. `nav.go` of any other name falls back to `home`
+// (unknown/not-yet-built screens).
 // ---------------------------------------------------------------------------
 const SCREENS = {
   home: { render: renderHome, bind: bindHome },
+  session: { render: renderSession, bind: bindSession },
 };
 
 function screenFromHash() {
@@ -39,12 +42,23 @@ function createNav(store, root) {
     },
   };
 
+  let previousScreen = null;
+
   function renderCurrent() {
     const state = store.get();
     const screen = SCREENS[nav.current.screen] ? nav.current.screen : 'home';
     root.innerHTML = SCREENS[screen].render(state, nav.current.params);
     offAll(root);
     SCREENS[screen].bind(root, store, nav);
+
+    if (screen !== previousScreen) {
+      if (screen === 'session') {
+        acquire();
+      } else if (previousScreen === 'session') {
+        release();
+      }
+      previousScreen = screen;
+    }
   }
 
   window.addEventListener('hashchange', () => {
@@ -80,6 +94,14 @@ function boot() {
   }
 
   state = reconcileLive(ensureWeek(state, new Date(now)), now);
+
+  // Headless/manual check only: seeds a live session on slot 3 so
+  // `#session` can be screenshotted without clicking through Home first.
+  // Gated to localhost so it can never fire against a real deployment.
+  if (location.hostname === 'localhost' && new URLSearchParams(location.search).get('demo') === '1') {
+    state = startSession(state, 3, now);
+  }
+
   const store = createStore(state, { storage: localStorage });
 
   fetch('./assets/exercises.json')

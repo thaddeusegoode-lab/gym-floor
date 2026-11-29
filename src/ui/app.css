@@ -477,3 +477,142 @@
   padding: 6px 2px;
   margin: -6px -2px;
 }
+
+/* ---------- Cardio card (Task 11) ---------- */
+
+.cardio-card {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+}
+
+.cardio-card .progress-strip {
+  font-size: var(--fs-12);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding-top: 6px;
+}
+
+.cardio-card .cardio-head {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-22);
+  margin: 2px 0 14px;
+  color: var(--text);
+}
+
+.cardio-card .machine-chips {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.cardio-card .chip {
+  min-height: 44px;
+  border: 1px solid #3A4250;
+  color: var(--muted);
+  background: transparent;
+  font-size: var(--fs-14);
+  padding: 0 14px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.cardio-card .chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cardio-card .cardio-clock {
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-56);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0 18px;
+}
+
+.cardio-card .btn-primary + .btn-primary {
+  margin-top: 10px;
+}
+
+.cardio-card .link-block {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: var(--fs-14);
+  cursor: pointer;
+  margin-top: 6px;
+}
+
+.cardio-card .then-core {
+  margin-top: 22px;
+  font-size: var(--fs-12);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.cardio-card .core-list .core-name {
+  font-size: var(--fs-17);
+  color: var(--text);
+  padding: 10px 0;
+  border-top: 1px solid var(--surface);
+}
+
+.cardio-card .core-list .core-name:first-child {
+  border-top: none;
+}
+
+/* ---------- Done screen (Task 11) ---------- */
+
+.done-card {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.done-card .done-head {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-34);
+  margin: 0 0 6px;
+  color: var(--text);
+}
+
+.done-card .done-pairing {
+  font-size: var(--fs-17);
+  color: var(--muted);
+  margin-bottom: 24px;
+}
+
+.done-card .done-tiles {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.done-card .tile {
+  flex: 1;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 16px 8px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-17);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}

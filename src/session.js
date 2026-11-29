@@ -2,6 +2,7 @@ import { PAIRINGS, LIFTS, CORE_POOL, CARDIO, PROGRAM_VERSION } from './program.j
 import { workingWeight } from './percent.js';
 import { resolveMax } from './maxes.js';
 import { ensureWeek } from './week.js';
+import { applyProgression } from './progression.js';
 
 const REST_MS = 90000;
 const RECONCILE_MS = 6 * 60 * 60 * 1000;
@@ -292,6 +293,21 @@ function findCardioIndex(cards) {
 }
 
 /**
+ * Sets the cardio card's machine. A no-op (returns `state` unchanged) if
+ * `machine` isn't one of `CARDIO.machines`.
+ *
+ * @param {object} state
+ * @param {number} cardIndex
+ * @param {string} machine
+ */
+export function setCardioMachine(state, cardIndex, machine) {
+  if (!CARDIO.machines.includes(machine)) {
+    return state;
+  }
+  return updateLiveCard(state, cardIndex, (card) => ({ ...card, machine }));
+}
+
+/**
  * Starts (or resumes) the cardio timer on the session's cardio card.
  */
 export function startCardio(state, now) {
@@ -436,6 +452,22 @@ export function finishSession(state, now) {
 }
 
 /**
+ * Closes out the live session (`finishSession`) and immediately applies
+ * progression from the resulting session record. Returns `state`
+ * unchanged if there is no live session.
+ *
+ * @param {object} state
+ * @param {number} now - ms timestamp
+ */
+export function completeSession(state, now) {
+  if (!state.live) {
+    return state;
+  }
+  const finished = finishSession(state, now);
+  return applyProgression(finished, finished.sessions.at(-1));
+}
+
+/**
  * If the live session has gone stale (untouched for more than 6 hours),
  * closes it out as a partial session at the last-touched time. Otherwise
  * returns `state` unchanged.
@@ -464,4 +496,67 @@ export function lastSets(state, slug) {
     }
   }
   return [];
+}
+
+// ---------------------------------------------------------------------------
+// Session summaries (Done screen)
+// ---------------------------------------------------------------------------
+
+function pairingLabelFor(pairingId) {
+  const pairing = PAIRINGS.find((p) => p.id === pairingId);
+  return `${pairing.groups[0]} + ${pairing.groups[1]}`;
+}
+
+/**
+ * Tallies checked rows (sets) and the pounds moved (weight x reps, over
+ * checked rows that have a weight) across a set of cards.
+ */
+function tallyCards(cards) {
+  let sets = 0;
+  let lbMoved = 0;
+  for (const card of cards) {
+    for (const row of card.rows) {
+      if (!row.checked) continue;
+      sets += 1;
+      if (row.weight !== null && row.weight !== undefined) {
+        lbMoved += row.weight * row.reps;
+      }
+    }
+  }
+  return { sets, lbMoved };
+}
+
+/**
+ * Builds a Done-screen summary from a still-live session (the live object
+ * itself has no `endedAt`, so duration runs through `now`).
+ *
+ * @param {object} live - state.live
+ * @param {number} now - ms timestamp
+ */
+export function summaryFromLive(live, now) {
+  const { sets, lbMoved } = tallyCards(live.cards);
+  return {
+    status: live.cards.every(cardDone) ? 'done' : 'partial',
+    pairingLabel: pairingLabelFor(live.pairingId),
+    sets,
+    lbMoved,
+    durationMs: now - live.startedAt,
+  };
+}
+
+/**
+ * Builds a Done-screen summary from a closed-out session record (has its
+ * own `endedAt`).
+ *
+ * @param {object} session - an entry of state.sessions
+ */
+export function summaryFromSession(session) {
+  const { sets, lbMoved } = tallyCards(session.cards);
+  return {
+    status: session.cards.every(cardDone) ? 'done' : 'partial',
+    pairingLabel: pairingLabelFor(session.pairingId),
+    sets,
+    lbMoved,
+    durationMs: session.endedAt - session.startedAt,
+  };
 }
