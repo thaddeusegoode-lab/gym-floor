@@ -250,97 +250,36 @@ textarea:focus-visible,
   margin: 6px 0 16px;
 }
 
-/* Week strip: seven tappable cards above the list. Bleeds to the screen
-   edges with a negative margin matching .screen-home's 18px horizontal
-   padding, so the first card lines up with the headline above it and the
-   last card can scroll fully into view past the right edge. */
-.week-strip {
+/* Week rail: seven segments, the week at a glance, directly under the line
+   that counts it. Replaces a scroll-snapping strip of seven 132x96 cards
+   that said everything the list below says (finding 11) -- same numbers,
+   same groups, same status, 14 targets for seven workouts, and its own
+   horizontal scroll fighting the page's vertical one for one thumb. */
+.week-rail {
   display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  padding: 4px 16px 12px;
-  margin: 0 -18px;
-  scrollbar-width: none;
+  gap: 4px;
+  margin-top: 8px;
 }
 
-.week-strip::-webkit-scrollbar {
-  display: none;
+.rail-seg {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
 }
 
-.wk-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  flex: 0 0 132px;
-  min-height: 96px;
-  scroll-snap-align: start;
-  background: var(--surface);
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  padding: 12px;
-  cursor: pointer;
+.rail-seg.rec {
+  background: var(--border-strong);
 }
 
-.wk-card.next {
-  border-color: var(--accent);
+.rail-seg.done {
+  background: var(--done);
 }
 
-.wk-card.locked {
-  opacity: 0.45;
-}
-
-.wk-num {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-22);
-  color: var(--muted);
-  line-height: 1;
-}
-
-.wk-card.next .wk-num {
-  color: var(--text);
-}
-
-.wk-words {
-  display: flex;
-  flex-direction: column;
-  margin-top: 4px;
-}
-
-.wk-words .word {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-14);
-  color: var(--text);
-}
-
-.wk-status {
-  margin-top: auto;
-  align-self: flex-end;
-  display: flex;
-  align-items: center;
-  font-size: var(--fs-12);
-  color: var(--muted);
-}
-
-.wk-status .check {
-  color: var(--done);
-  font-size: var(--fs-17);
-}
-
-.wk-extra {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: var(--fs-12);
-  color: var(--muted);
-}
-
-.wk-resume {
-  font-size: var(--fs-12);
-  color: var(--accent-soft);
+/* Where Henry is: next up, or the live session. Not accent -- on Home the
+   Start button is the only red (finding 12). */
+.rail-seg.now {
+  background: var(--text);
 }
 
 .week-list {
@@ -380,7 +319,7 @@ button.ew-chev {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-  border-left-color: var(--accent);
+  border-left-color: var(--border-strong);
   padding: 14px;
 }
 

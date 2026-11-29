@@ -26,16 +26,14 @@ test('renderHome: shows the week number and done count', () => {
   const html = renderHome(buildState());
   assert.ok(html.includes('WEEK'));
   assert.ok(html.includes('WEEK 48'));
-  assert.ok(html.includes('3 OF 4 DONE'));
+  assert.ok(html.includes('3 OF 4 RECOMMENDED'));
 });
 
 test('renderHome: RECOMMENDED appears before EXTRA', () => {
   const html = renderHome(buildState());
-  const recIndex = html.indexOf('RECOMMENDED');
-  // Searched from recIndex: week-strip cards for extra-tier slots also
-  // contain the literal text "EXTRA" and sit earlier in the markup (the
-  // strip precedes week-list), so a plain indexOf would find one of those
-  // instead of the EXTRA label this test is actually about.
+  // The status line reads "n OF m RECOMMENDED", so the label this test is
+  // about is the second occurrence.
+  const recIndex = html.indexOf('RECOMMENDED', html.indexOf('RECOMMENDED') + 1);
   const extraIndex = html.indexOf('EXTRA', recIndex);
   assert.notEqual(recIndex, -1);
   assert.notEqual(extraIndex, -1);
@@ -51,8 +49,6 @@ test('renderHome: exactly one Start button, inside the fourth row', () => {
   assert.equal(startCount, 1);
 
   // Slot 3 (the 4th rec slot, n=4) is the only undone rec slot -> nextUp.
-  // Scoped to week-list (not week-strip, which also carries data-slot
-  // attributes for the same slot indices).
   const listStart = html.indexOf('week-list');
   const fourthRowStart = html.indexOf('data-slot="3"', listStart);
   const nextRowStart = html.indexOf('data-slot="4"', listStart);
@@ -77,65 +73,69 @@ test('renderHome: with a live session, shows Resume and not Start', () => {
   assert.ok(!html.includes('Start'));
 });
 
-test('renderHome: with no done slots, shows 0 OF 4 DONE', () => {
+test('renderHome: with no done slots, shows 0 OF 4 RECOMMENDED', () => {
   let state = defaultState();
   state = ensureWeek(state, new Date(2026, 10, 27));
   const html = renderHome(state);
-  assert.ok(html.includes('0 OF 4 DONE'));
+  assert.ok(html.includes('0 OF 4 RECOMMENDED'));
 });
 
-test('renderHome: week-strip has role="list" and exactly seven wk-card buttons each with data-slot', () => {
+// ---------------------------------------------------------------------------
+// Finding 11: Home used to ask "which workout" twice -- a scroll-snapping
+// strip of seven 132x96 cards above a list of the same seven workouts. The
+// list is the picker; the strip is now a seven-segment rail that states the
+// week at a glance and takes no taps.
+// ---------------------------------------------------------------------------
+
+test('renderHome: no week strip -- one picker, not two', () => {
   const html = renderHome(buildState());
-  const stripIndex = html.indexOf('week-strip');
-  assert.notEqual(stripIndex, -1);
-  assert.ok(html.includes('class="week-strip" role="list"'));
-
-  const cardMatches = html.match(/<button[^>]*class="[^"]*\bwk-card\b[^"]*"[^>]*>/g) || [];
-  assert.equal(cardMatches.length, 7);
-  for (const card of cardMatches) {
-    assert.ok(/data-slot="\d+"/.test(card), `card missing data-slot: ${card}`);
-  }
+  assert.ok(!html.includes('week-strip'));
+  assert.ok(!html.includes('wk-card'));
+  // Seven workouts, seven tap targets at most (three are done, so four).
+  const slotTargets = (html.match(/data-slot="/g) || []).length;
+  assert.ok(slotTargets <= 7, `expected at most one target per workout, got ${slotTargets}`);
 });
 
-test('renderHome: the wk-card for nextUp has class "next"', () => {
+test('renderHome: the rail has one segment per workout and takes no taps', () => {
   const html = renderHome(buildState());
-  const cardMatches = html.match(/<button[^>]*class="[^"]*\bwk-card\b[^"]*"[^>]*data-slot="3"[^>]*>/g) || [];
-  assert.equal(cardMatches.length, 1);
-  assert.ok(/class="[^"]*\bnext\b[^"]*"/.test(cardMatches[0]));
+  const rail = /<div class="week-rail" aria-hidden="true">([\s\S]*?)<\/div>/.exec(html);
+  assert.ok(rail, 'expected an aria-hidden week rail');
+  const segs = rail[1].match(/<span class="rail-seg[^"]*"><\/span>/g) || [];
+  assert.equal(segs.length, 7);
+  assert.ok(!rail[1].includes('data-slot'), 'the rail is a glance, not a picker');
 });
 
-test('renderHome: done wk-cards have class "done" and contain the check glyph used by the rows', () => {
+test('renderHome: the rail marks done slots done and nextUp as now', () => {
   const html = renderHome(buildState());
-  const cardMatches = html.match(/<button[^>]*class="[^"]*\bwk-card\b[^"]*"[^>]*data-slot="0"[^>]*>[\s\S]*?<\/button>/) || [];
-  assert.ok(cardMatches[0], 'expected a wk-card for slot 0');
-  const cardHtml = cardMatches[0];
-  assert.ok(/class="[^"]*\bdone\b[^"]*"/.test(cardHtml));
-  assert.ok(cardHtml.includes('&#10003;'));
+  const rail = /<div class="week-rail" aria-hidden="true">([\s\S]*?)<\/div>/.exec(html)[1];
+  const segs = rail.match(/<span class="(rail-seg[^"]*)">/g).map((m) => /"(rail-seg[^"]*)"/.exec(m)[1]);
+
+  // orderedWeek is rec-then-extra, and slots 0-2 are done.
+  assert.deepEqual(segs, [
+    'rail-seg done',
+    'rail-seg done',
+    'rail-seg done',
+    'rail-seg now',
+    'rail-seg extra',
+    'rail-seg extra',
+    'rail-seg extra',
+  ]);
 });
 
-test('renderHome: extra-tier wk-cards contain EXTRA', () => {
+test('renderHome: with a session live, the rail marks the live slot as now', () => {
+  const html = renderHome(buildState({ live: { slotIndex: 5 } }));
+  const rail = /<div class="week-rail" aria-hidden="true">([\s\S]*?)<\/div>/.exec(html)[1];
+  const segs = rail.match(/<span class="(rail-seg[^"]*)">/g).map((m) => /"(rail-seg[^"]*)"/.exec(m)[1]);
+  assert.equal(segs[5], 'rail-seg now', `slot 5 is live: ${segs.join(' | ')}`);
+  assert.equal(segs.filter((c) => c.includes('now')).length, 1, 'exactly one "now"');
+});
+
+test('renderHome: Start is the only accent mark on Home (finding 12)', () => {
   const html = renderHome(buildState());
-  const cardMatches = html.match(/<button[^>]*class="[^"]*\bwk-card\b[^"]*"[^>]*data-slot="4"[^>]*>[\s\S]*?<\/button>/) || [];
-  assert.ok(cardMatches[0], 'expected a wk-card for slot 4 (extra tier)');
-  assert.ok(cardMatches[0].includes('EXTRA'));
-});
-
-test('renderHome: with state.live on slot 3, the slot-3 card is "live" with Resume, and the other six are "locked" with aria-disabled', () => {
-  const html = renderHome(buildState({ live: { slotIndex: 3 } }));
-  const allCards = html.match(/<button[^>]*class="[^"]*\bwk-card\b[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
-  assert.equal(allCards.length, 7);
-
-  const liveCards = allCards.filter((card) => /data-slot="3"/.test(card));
-  assert.equal(liveCards.length, 1);
-  assert.ok(/class="[^"]*\blive\b[^"]*"/.test(liveCards[0]));
-  assert.ok(liveCards[0].includes('Resume'));
-
-  const otherCards = allCards.filter((card) => !/data-slot="3"/.test(card));
-  assert.equal(otherCards.length, 6);
-  for (const card of otherCards) {
-    assert.ok(/class="[^"]*\blocked\b[^"]*"/.test(card), `missing locked class: ${card}`);
-    assert.ok(card.includes('aria-disabled="true"'), `missing aria-disabled: ${card}`);
-  }
+  // The row's "next" rule and the rail's "now" segment are both neutral;
+  // only .btn-primary carries --accent, and there is exactly one.
+  assert.equal((html.match(/class="btn-primary start-btn"/g) || []).length, 1);
+  assert.ok(!html.includes('wk-card next'));
 });
 
 // ---------------------------------------------------------------------------

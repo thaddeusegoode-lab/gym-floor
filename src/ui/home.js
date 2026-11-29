@@ -25,46 +25,29 @@ function rowStatusHtml(item, isLocked) {
 }
 
 // ---------------------------------------------------------------------------
-// Week strip: seven tappable cards above the list, letting Henry jump to
-// any workout instead of only following RECOMMENDED order. `next` tracks
-// nextUp(slots) specifically (not the live slot) -- the accent border marks
-// what's up next regardless of whether a different slot is mid-session.
-// `live`/`locked` are about the live session: the in-progress card stays
-// tappable (to resume), every other card is locked (tapping it is a no-op,
-// enforced in bindHome) while a session is open.
+// Week rail: the week at a glance in one 4px line -- done, where you are
+// now, and which of the seven are recommended.
+//
+// This replaces a horizontal rail of seven 132x96 cards (finding 11). The
+// cards duplicated the list below them exactly -- number, stacked groups,
+// status -- so Home asked "which workout" twice, in 14 tap targets for
+// seven workouts, and the strip's scroll-snap competed with the page scroll
+// for the same thumb. The list was always the better picker; it is now the
+// only one, and this is the glance.
+//
+// aria-hidden: every fact here is stated in words by the rows below, and
+// the rail is not a control.
 // ---------------------------------------------------------------------------
-function cardStatusHtml(item, isLiveCard) {
-  if (isLiveCard) {
-    return h`<span class="wk-resume">Resume</span>`;
-  }
+function railSegHtml(item, nowSlotIndex) {
+  const classes = ['rail-seg'];
   if (item.done) {
-    return h`<span class="check">&#10003;</span>`;
+    classes.push('done');
+  } else if (item.slotIndex === nowSlotIndex) {
+    classes.push('now');
+  } else {
+    classes.push(item.tier === 'rec' ? 'rec' : 'extra');
   }
-  if (item.tier !== 'rec') {
-    return h`<span class="wk-extra">EXTRA</span>`;
-  }
-  return '';
-}
-
-function renderCard(item, nextSlotIndex, isLive, liveSlotIndex) {
-  const isLiveCard = isLive && item.slotIndex === liveSlotIndex;
-  const isLocked = isLive && !isLiveCard;
-  const words = wordsHtml(item.pairing);
-  const status = cardStatusHtml(item, isLiveCard);
-
-  const classes = ['wk-card'];
-  if (item.done) classes.push('done');
-  if (item.slotIndex === nextSlotIndex) classes.push('next');
-  if (isLiveCard) classes.push('live');
-  if (isLocked) classes.push('locked');
-
-  const ariaDisabled = isLocked ? ' aria-disabled="true"' : '';
-
-  return h`<button type="button" class="${classes.join(' ')}" role="listitem" data-slot="${item.slotIndex}"${raw(ariaDisabled)}>
-    <span class="wk-num">${String(item.n)}</span>
-    <span class="wk-words">${raw(words)}</span>
-    <span class="wk-status">${raw(status)}</span>
-  </button>`;
+  return h`<span class="${classes.join(' ')}"></span>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +120,6 @@ export function renderHome(state, params = {}) {
   const recRows = rows.filter((row) => row.tier === 'rec');
   const extraRows = rows.filter((row) => row.tier !== 'rec');
 
-  const nextSlotIndex = nextUp(slots);
   const liveSlotIndex = isLive ? state.live.slotIndex : null;
 
   const recHtml = recRows
@@ -146,15 +128,13 @@ export function renderHome(state, params = {}) {
   const extraHtml = extraRows
     .map((row) => renderRow(row, activeSlotIndex, isLive, liveSlotIndex))
     .join('');
-  const stripHtml = rows
-    .map((row) => renderCard(row, nextSlotIndex, isLive, liveSlotIndex))
-    .join('');
+  const railHtml = rows.map((row) => railSegHtml(row, activeSlotIndex)).join('');
 
   return h`
     <div class="screen-home">
-      <div class="home-top">WEEK ${weekN === null ? '–' : String(weekN)} &middot; ${String(done)} OF ${String(total)} DONE</div>
+      <div class="home-top">WEEK ${weekN === null ? '–' : String(weekN)} &middot; ${String(done)} OF ${String(total)} RECOMMENDED</div>
+      <div class="week-rail" aria-hidden="true">${raw(railHtml)}</div>
       <h2 class="home-head">This week</h2>
-      <div class="week-strip" role="list">${raw(stripHtml)}</div>
       <div class="week-list">
         <div class="label">RECOMMENDED</div>
         ${raw(recHtml)}
@@ -219,17 +199,4 @@ export function bindHome(root, store, nav) {
       nav.go('session');
     }
   });
-
-  // Scrolls the strip so the next (or, if a session is live, the live)
-  // card is in view -- without animating the page itself. `scrollIntoView`
-  // is absent in some test/headless DOMs, hence the typeof guard.
-  const strip = root.querySelector('.week-strip');
-  const target = strip && (strip.querySelector('.wk-card.live') || strip.querySelector('.wk-card.next'));
-  if (strip && target && typeof target.scrollIntoView === 'function') {
-    const inView =
-      target.offsetLeft >= strip.scrollLeft && target.offsetLeft < strip.scrollLeft + strip.clientWidth;
-    if (!inView) {
-      target.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
-    }
-  }
 }
