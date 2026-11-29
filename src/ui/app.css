@@ -1111,3 +1111,231 @@
   color: var(--text);
   line-height: 1.25;
 }
+
+/* ---------- History (Task 14) ---------- */
+
+.screen-history {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+}
+
+.hist-list {
+  margin-top: 4px;
+}
+
+.hist-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  background: var(--surface);
+  border: none;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hist-row-top,
+.hist-row-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-12);
+}
+
+.hist-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hist-workout {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-17);
+  color: var(--text);
+}
+
+.hist-pairing {
+  font-size: var(--fs-14);
+  color: var(--muted);
+}
+
+.hist-tag {
+  font-size: var(--fs-12);
+}
+
+.hist-lifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.hist-lift-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #3A4250;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+
+.hist-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.hist-action-btn {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #3A4250;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+
+.hist-error {
+  margin-top: 12px;
+  font-size: var(--fs-14);
+}
+
+.hist-confirm {
+  margin-top: 16px;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: 12px;
+}
+
+.hist-confirm p {
+  margin: 0 0 10px;
+  font-size: var(--fs-17);
+}
+
+.hist-cancel {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: var(--fs-14);
+  cursor: pointer;
+  margin-top: 6px;
+}
+
+.hist-export-text {
+  margin-top: 16px;
+}
+
+.hist-textarea {
+  width: 100%;
+  min-height: 120px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid #3A4250;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: var(--fs-12);
+  font-family: monospace;
+  margin-bottom: 8px;
+}
+
+/* -- Session detail -- */
+
+.hist-back {
+  display: inline-block;
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: var(--fs-14);
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.hist-groups {
+  margin-top: 12px;
+}
+
+.hist-group {
+  margin-bottom: 16px;
+}
+
+.hist-group-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.hist-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hist-chip {
+  display: inline-block;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  background: var(--surface);
+  border-radius: 10px;
+  font-size: var(--fs-14);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hist-cardio {
+  margin-top: 8px;
+  font-size: var(--fs-14);
+}
+
+/* -- Lift trend -- */
+
+.hist-trend {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.hist-point {
+  fill: var(--accent);
+}
+
+.hist-point.last {
+  fill: var(--text);
+}
+
+.hist-single {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-34);
+  color: var(--text);
+  margin: 12px 0 4px;
+}
+
+.hist-minmax {
+  margin-top: 8px;
+  font-size: var(--fs-14);
+}

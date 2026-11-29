@@ -6,6 +6,7 @@ import { renderHome, bindHome } from './home.js';
 import { renderSession, bindSession } from './session.js';
 import { renderMaxes, bindMaxes } from './maxes.js';
 import { renderEditWeek, bindEditWeek } from './editweek.js';
+import { renderHistory, bindHistory } from './history.js';
 import { offAll } from './dom.js';
 import { acquire, release } from './wakelock.js';
 
@@ -18,6 +19,7 @@ const SCREENS = {
   session: { render: renderSession, bind: bindSession },
   maxes: { render: renderMaxes, bind: bindMaxes },
   editweek: { render: renderEditWeek, bind: bindEditWeek },
+  history: { render: renderHistory, bind: bindHistory },
 };
 
 function screenFromHash() {
