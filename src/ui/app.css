@@ -162,3 +162,303 @@
   margin-top: 10px;
   font-size: var(--fs-14);
 }
+
+/* ---------- Lift / superset / core card (Task 10) ---------- */
+
+.lift-card {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+}
+
+.lift-card .progress-strip {
+  font-size: var(--fs-12);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding-top: 6px;
+}
+
+.lift-card .name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-34);
+  margin: 2px 0 2px;
+  color: var(--text);
+  line-height: 1.05;
+}
+
+.lift-card .name-sub {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-22);
+  margin: -2px 0 4px;
+  color: var(--muted);
+  line-height: 1.1;
+}
+
+.lift-card .tag {
+  font-size: var(--fs-14);
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+/* figure (exercise animation) */
+
+.figure {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: var(--surface);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.figure img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.figure .pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  background: rgba(14, 18, 23, 0.75);
+  border-radius: 20px;
+  padding: 3px;
+}
+
+.figure .pill span {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-12);
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 16px;
+}
+
+.figure .pill span.on {
+  background: var(--accent);
+  color: var(--ground);
+}
+
+.figure .paused {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: var(--fs-14);
+  color: var(--text);
+  background: rgba(14, 18, 23, 0.45);
+}
+
+.lift-card .last-time {
+  font-size: var(--fs-14);
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.lift-card .pct-line {
+  font-size: var(--fs-12);
+  color: var(--muted);
+  margin: -4px 0 10px;
+}
+
+.lift-card .pct-line .link {
+  color: var(--accent);
+}
+
+.lift-card .earned {
+  display: inline-block;
+  background: rgba(232, 51, 60, 0.15);
+  color: var(--accent);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 20px;
+  margin-bottom: 14px;
+}
+
+/* how to do it */
+
+.howto {
+  border-top: 1px solid var(--surface);
+  border-bottom: 1px solid var(--surface);
+  padding: 12px 0;
+  margin-bottom: 16px;
+}
+
+.howto summary {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.howto summary::-webkit-details-marker {
+  display: none;
+}
+
+.howto summary::after {
+  content: ' +';
+  color: var(--muted);
+}
+
+.howto[open] summary::after {
+  content: ' \2212';
+}
+
+.howto-body {
+  padding-top: 10px;
+  font-size: var(--fs-17);
+  color: var(--text);
+}
+
+.howto-body p {
+  margin: 0 0 10px;
+}
+
+.howto-body ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.howto-body li {
+  margin-bottom: 6px;
+}
+
+/* set rows */
+
+.lift-card .sets-area {
+  margin-top: 4px;
+}
+
+.lift-card .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px;
+  margin-bottom: 8px;
+  background: var(--surface);
+  border-radius: 10px;
+  border-left: 3px solid transparent;
+}
+
+.lift-card .row.active {
+  border-left-color: var(--accent);
+}
+
+.lift-card .row.checked {
+  opacity: 0.6;
+}
+
+.lift-card .set-label {
+  font-size: var(--fs-14);
+  color: var(--muted);
+  width: 56px;
+  flex: 0 0 56px;
+}
+
+.lift-card .chip {
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-17);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lift-card .check {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  background: transparent;
+  color: transparent;
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+
+.lift-card .row.checked .check {
+  border-color: var(--done);
+  background: var(--done);
+  color: var(--ground);
+}
+
+.lift-card .stepper {
+  display: flex;
+  gap: 8px;
+  margin: -2px 0 8px;
+}
+
+.lift-card .step {
+  flex: 1;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--muted);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-17);
+  cursor: pointer;
+}
+
+.lift-card .rest {
+  height: 24px;
+  margin: -2px 0 8px;
+  background: var(--surface);
+  border-radius: 0 0 10px 10px;
+  position: relative;
+  overflow: hidden;
+}
+
+.lift-card .rest-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(242, 179, 61, 0.25);
+}
+
+.lift-card .rest span {
+  position: relative;
+  z-index: 1;
+  font-size: var(--fs-12);
+  color: var(--rest);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  letter-spacing: 0.04em;
+}
+
+.lift-card .link {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: var(--fs-14);
+  cursor: pointer;
+  margin-top: 6px;
+}

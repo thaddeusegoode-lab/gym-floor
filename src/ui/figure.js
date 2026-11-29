@@ -1,0 +1,73 @@
+// Exercise figure (animated-still image) + "how to do it" markup, shared by
+// lift, superset, and (once Task 11 lands) cardio/core cards.
+
+import { h, raw } from './dom.js';
+import { LIFTS, CORE } from '../program.js';
+
+// ---------------------------------------------------------------------------
+// lastTwoWords: pill labels need to be short ("A Standing Fly" rather than
+// "A Cable Standing Fly") without losing the part of the name that actually
+// distinguishes the exercise. The last two words of the exercise name do
+// that for every name in program.js.
+// ---------------------------------------------------------------------------
+function lastTwoWords(name) {
+  const words = String(name).trim().split(/\s+/);
+  return words.slice(-2).join(' ');
+}
+
+/**
+ * Renders the figure block: the exercise animation image, an optional A/B
+ * pill (superset cards), and a "Paused" overlay.
+ *
+ * @param {object} opts
+ * @param {string} opts.figureId - id into assets/fig/<figureId>.webp
+ * @param {string} [opts.alt] - img alt text
+ * @param {{a: string, b: string, active: 'a'|'b'}|null} [opts.pill] - full
+ *   exercise names for the A/B halves of a superset, and which is active.
+ *   Labels are shortened to the exercise's last two words.
+ * @param {boolean} [opts.paused]
+ * @returns {string}
+ */
+export function renderFigure({ figureId, alt = '', pill = null, paused = false }) {
+  let pillHtml = '';
+  if (pill) {
+    const aAttr = pill.active === 'a' ? ' class="on"' : '';
+    const bAttr = pill.active === 'b' ? ' class="on"' : '';
+    pillHtml = h`<div class="pill"><span${raw(aAttr)}>A ${lastTwoWords(pill.a)}</span><span${raw(bAttr)}>B ${lastTwoWords(pill.b)}</span></div>`;
+  }
+  const pausedHtml = paused ? h`<div class="paused">Paused</div>` : '';
+
+  return h`<div class="figure">${raw(pillHtml)}<img src="./assets/fig/${figureId}.webp" alt="${alt}">${raw(pausedHtml)}</div>`;
+}
+
+function figureIdFor(slug) {
+  if (LIFTS[slug]) return LIFTS[slug].figure;
+  if (CORE[slug]) return CORE[slug].figure;
+  return null;
+}
+
+/**
+ * Renders the "How to do it" details block for an exercise. Looks the
+ * exercise's description/instructions up in `exercises` (state.ui.exercises,
+ * keyed by figure id) by way of the lift/core's own figure id. If the data
+ * isn't loaded yet (or doesn't have this exercise), shows a loading message
+ * instead of throwing.
+ *
+ * @param {string} slug - lift/core slug (key into LIFTS or CORE)
+ * @param {object|undefined} exercises - state.ui.exercises
+ * @returns {string}
+ */
+export function renderHowTo(slug, exercises) {
+  const figureId = figureIdFor(slug);
+  const entry = exercises && figureId ? exercises[figureId] : undefined;
+
+  let body;
+  if (!entry) {
+    body = h`<p class="muted">Loading&hellip;</p>`;
+  } else {
+    const steps = (entry.instructions || []).map((step) => h`<li>${step}</li>`).join('');
+    body = h`<p>${entry.description}</p><ol>${raw(steps)}</ol>`;
+  }
+
+  return h`<details class="howto"><summary>How to do it</summary><div class="howto-body">${raw(body)}</div></details>`;
+}

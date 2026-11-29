@@ -1,0 +1,348 @@
+// Lift and superset cards -- the screen Henry looks at between sets. Core
+// cards (bodyweight, no percent/max math) share this same renderer; cardio
+// is Task 11's.
+
+import { h, raw, on } from './dom.js';
+import { LIFTS, CORE, PAIRINGS } from '../program.js';
+import {
+  activeRow,
+  checkRow,
+  uncheckRow,
+  nudgeRow,
+  skipCard,
+  cardDone,
+  advance,
+  lastSets,
+  touch,
+} from '../session.js';
+import { remaining, format } from '../timer.js';
+import { resolveMax } from '../maxes.js';
+import { PCT } from '../percent.js';
+import { renderFigure, renderHowTo } from './figure.js';
+
+const REST_MS = 90000;
+
+// ---------------------------------------------------------------------------
+// Exercise lookup, normalized across LIFTS (weighted) and CORE (bodyweight).
+// ---------------------------------------------------------------------------
+function exerciseInfo(slug) {
+  const lift = LIFTS[slug];
+  if (lift) {
+    return { name: lift.name, group: lift.group, equipment: lift.equipment, figure: lift.figure };
+  }
+  const core = CORE[slug];
+  return { name: core.name, group: 'Core', equipment: 'Bodyweight', figure: core.figure };
+}
+
+// ---------------------------------------------------------------------------
+// Progress strip: "<Group A> + <Group B> · n of total" (lift), with
+// " · Superset" appended for supersets; core cards show "Core" instead of
+// the pairing's groups but keep the count.
+// ---------------------------------------------------------------------------
+function progressStrip(state, card, cardIndex) {
+  const total = state.live.cards.length;
+  const n = `${cardIndex + 1} of ${total}`;
+
+  if (card.type === 'core') {
+    return `Core · ${n}`;
+  }
+
+  const pairing = PAIRINGS.find((p) => p.id === state.live.pairingId);
+  const groups = `${pairing.groups[0]} + ${pairing.groups[1]}`;
+  const suffix = card.type === 'superset' ? ' · Superset' : '';
+  return `${groups} · ${n}${suffix}`;
+}
+
+function headerHtml(card) {
+  if (card.type === 'superset') {
+    const infoA = exerciseInfo(card.exerciseIds[0]);
+    const infoB = exerciseInfo(card.exerciseIds[1]);
+    const groups = Array.from(new Set([infoA.group, infoB.group])).join(' · ');
+    const equip = Array.from(new Set([infoA.equipment, infoB.equipment])).join(' + ');
+    return h`<h2 class="name">${infoA.name}</h2><div class="name-sub">+ ${infoB.name}</div><div class="tag">${groups} · ${equip}</div>`;
+  }
+  const info = exerciseInfo(card.exerciseIds[0]);
+  return h`<h2 class="name">${info.name}</h2><div class="tag">${info.group} · ${info.equipment}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Picks which exercise/row is "active" for figure, last-time, and percent
+// purposes. Lift/core cards have one exercise, so this is just the active
+// (first unchecked) row, or the first row once every row is checked.
+// Superset cards alternate A/B rows; this follows whichever half the active
+// row belongs to, and falls back to B (the last-added half) once the whole
+// card is checked.
+// ---------------------------------------------------------------------------
+function activeExerciseAndRow(card) {
+  const idx = activeRow(card);
+
+  if (card.type !== 'superset') {
+    const exerciseId = card.exerciseIds[0];
+    const row = idx !== null ? card.rows[idx] : card.rows[0];
+    return { exerciseId, row };
+  }
+
+  let exerciseId;
+  if (idx !== null) {
+    exerciseId = card.rows[idx].label.endsWith('A') ? card.exerciseIds[0] : card.exerciseIds[1];
+  } else {
+    exerciseId = card.exerciseIds[1];
+  }
+  const rowsForExercise = card.rows.filter((r) => r.exerciseId === exerciseId);
+  const row = idx !== null ? card.rows[idx] : rowsForExercise[0];
+  return { exerciseId, row };
+}
+
+function figureSection(card, state, activeExerciseId) {
+  const paused = Boolean(state.ui && state.ui.paused);
+
+  if (card.type === 'superset') {
+    const infoA = exerciseInfo(card.exerciseIds[0]);
+    const infoB = exerciseInfo(card.exerciseIds[1]);
+    const active = activeExerciseId === card.exerciseIds[0] ? 'a' : 'b';
+    const activeInfo = active === 'a' ? infoA : infoB;
+    return renderFigure({
+      figureId: activeInfo.figure,
+      alt: activeInfo.name,
+      pill: { a: infoA.name, b: infoB.name, active },
+      paused,
+    });
+  }
+
+  const info = exerciseInfo(card.exerciseIds[0]);
+  return renderFigure({ figureId: info.figure, alt: info.name, pill: null, paused });
+}
+
+// ---------------------------------------------------------------------------
+// Last-time line. Core rows have no weight; everything else does.
+// ---------------------------------------------------------------------------
+function lastTimeLine(state, exerciseId, unit) {
+  const sets = lastSets(state, exerciseId);
+  if (sets.length === 0) {
+    return 'First time';
+  }
+
+  if (unit) {
+    const suffix = unit === 'seconds' ? ' s' : ' reps';
+    return `Last time ${sets.map((s) => `${s.reps}${suffix}`).join(' · ')}`;
+  }
+
+  const weights = sets.map((s) => s.weight);
+  const allEqual = weights.every((w) => w === weights[0]);
+  if (allEqual) {
+    return `Last time ${weights[0]} × ${sets.map((s) => s.reps).join(' · ')}`;
+  }
+  return `Last time ${sets.map((s) => `${s.weight}×${s.reps}`).join(' · ')}`;
+}
+
+function percentLineHtml(state, exerciseId, row) {
+  const pct = Math.round(PCT[row.prescribedReps] * 100);
+  const { max } = resolveMax(state, exerciseId);
+  const line = h`<div class="pct-line">${row.weight} lb is ${pct}% of your ${max} max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`;
+
+  const adjust = (state.adjusts && state.adjusts[exerciseId]) || 0;
+  const chip = adjust > 0 ? h`<span class="earned">+${adjust} lb earned</span>` : '';
+  return line + chip;
+}
+
+// ---------------------------------------------------------------------------
+// Set rows: label, weight/reps chip (tap to open the nudge stepper), 44px
+// check button, and (once checked) a rest bar.
+// ---------------------------------------------------------------------------
+function chipText(row) {
+  if (row.unit === 'seconds') return `${row.reps} s`;
+  if (row.unit === 'reps') return `${row.reps} reps`;
+  return `${row.weight} lb × ${row.reps}`;
+}
+
+function stepperHtml(row, rowIndex) {
+  const repButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="-1">−</button><button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="1">+</button>`;
+
+  if (row.weight === null) {
+    return h`<div class="stepper">${raw(repButtons)}</div>`;
+  }
+
+  const step = LIFTS[row.exerciseId].step;
+  const weightButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="-1">−${step}</button><button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="1">+${step}</button>`;
+  return h`<div class="stepper">${raw(weightButtons)}${raw(repButtons)}</div>`;
+}
+
+function restHtml(restMs) {
+  const pct = Math.round((restMs / REST_MS) * 100);
+  return h`<div class="rest"><div class="rest-fill" style="width:${pct}%"></div><span>${format(restMs)}</span></div>`;
+}
+
+function rowHtml(card, row, rowIndex, now, state, cardIndex) {
+  const classes = ['row'];
+  if (row.checked) classes.push('checked');
+  if (rowIndex === activeRow(card)) classes.push('active');
+
+  const label = card.type === 'superset' ? row.label : `Set ${row.label}`;
+
+  const stepper = state.ui && state.ui.stepper;
+  const stepperOpen = Boolean(
+    stepper && stepper.cardIndex === cardIndex && stepper.rowIndex === rowIndex
+  );
+
+  const rowMs = remaining(row.restEndsAt, now);
+
+  return h`<div class="${raw(classes.join(' '))}" data-row="${rowIndex}">
+    <span class="set-label">${label}</span>
+    <button type="button" class="chip" data-nudge="${rowIndex}">${chipText(row)}</button>
+    <button type="button" class="check" data-check="${rowIndex}">✓</button>
+  </div>${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}${raw(rowMs > 0 ? restHtml(rowMs) : '')}`;
+}
+
+/**
+ * Renders a lift, superset, or core card.
+ *
+ * @param {object} state
+ * @param {object} card - one of state.live.cards
+ * @param {object} opts
+ * @param {number} opts.now - ms timestamp
+ * @returns {string}
+ */
+export function renderLiftCard(state, card, { now }) {
+  const cardIndex = state.live.cards.indexOf(card);
+  const strip = progressStrip(state, card, cardIndex);
+  const header = headerHtml(card);
+
+  const { exerciseId: activeExerciseId, row: activeExRow } = activeExerciseAndRow(card);
+  const unit = card.rows[0] ? card.rows[0].unit : undefined;
+
+  const figure = figureSection(card, state, activeExerciseId);
+  const lastLine = lastTimeLine(state, activeExerciseId, unit);
+  const pctSection = card.type === 'core' ? '' : percentLineHtml(state, activeExerciseId, activeExRow);
+  const howto = renderHowTo(activeExerciseId, state.ui && state.ui.exercises);
+
+  const rowsHtml = card.rows.map((row, i) => rowHtml(card, row, i, now, state, cardIndex)).join('');
+  const primaryLabel = activeRow(card) !== null ? 'Done set' : 'Next exercise';
+
+  return h`<div class="lift-card">
+    <div class="progress-strip">${strip}</div>
+    ${raw(header)}
+    ${raw(figure)}
+    <div class="last-time">${lastLine}</div>
+    ${raw(pctSection)}
+    ${raw(howto)}
+    <div class="sets-area">${raw(rowsHtml)}</div>
+    <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
+    <button type="button" class="link" data-skip>Skip exercise</button>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// bind: wires up a rendered lift/superset/core card. Operates on whichever
+// card is current (state.live.cardIndex) -- this screen only ever shows
+// that one card.
+// ---------------------------------------------------------------------------
+let visibilityBound = false;
+
+function act(store, updater) {
+  store.set((s) => touch(updater(s), Date.now()));
+}
+
+function currentCardIndex(store) {
+  return store.get().live.cardIndex;
+}
+
+/**
+ * Wires up a rendered lift/superset/core card: check toggling, the weight/
+ * reps stepper, Done set / Next exercise / Skip exercise, Adjust, the
+ * figure pause toggle, and the rest-bar tick/vibrate/visibility-resume
+ * timer.
+ *
+ * @param {Element} root
+ * @param {object} store
+ * @param {object} nav
+ */
+export function bindLiftCard(root, store, nav) {
+  on(root, '[data-check]', 'click', (evt, el) => {
+    const rowIndex = Number(el.dataset.check);
+    act(store, (s) => {
+      const cardIndex = s.live.cardIndex;
+      const card = s.live.cards[cardIndex];
+      const row = card.rows[rowIndex];
+      const next = row.checked
+        ? uncheckRow(s, cardIndex, rowIndex)
+        : checkRow(s, cardIndex, rowIndex, Date.now());
+      return { ...next, ui: { ...(next.ui || {}), stepper: null } };
+    });
+  });
+
+  on(root, '[data-nudge]', 'click', (evt, el) => {
+    const rowIndex = Number(el.dataset.nudge);
+    act(store, (s) => {
+      const cardIndex = s.live.cardIndex;
+      const stepper = s.ui && s.ui.stepper;
+      const isOpen = stepper && stepper.cardIndex === cardIndex && stepper.rowIndex === rowIndex;
+      return { ...s, ui: { ...(s.ui || {}), stepper: isOpen ? null : { cardIndex, rowIndex } } };
+    });
+  });
+
+  on(root, '[data-step]', 'click', (evt, el) => {
+    const rowIndex = Number(el.dataset.step);
+    const field = el.dataset.field;
+    const delta = Number(el.dataset.delta);
+    act(store, (s) => nudgeRow(s, s.live.cardIndex, rowIndex, field, delta));
+  });
+
+  on(root, '[data-primary]', 'click', () => {
+    act(store, (s) => {
+      const cardIndex = s.live.cardIndex;
+      const card = s.live.cards[cardIndex];
+      if (activeRow(card) !== null) {
+        return checkRow(s, cardIndex, activeRow(card), Date.now());
+      }
+      if (cardDone(card)) {
+        return advance(s);
+      }
+      return s;
+    });
+  });
+
+  on(root, '[data-skip]', 'click', () => {
+    act(store, (s) => advance(skipCard(s, s.live.cardIndex, Date.now())));
+  });
+
+  on(root, '[data-adjust]', 'click', (evt, el) => {
+    nav.go('maxes', { slug: el.dataset.adjust, returnTo: 'session' });
+  });
+
+  on(root, '.figure', 'click', () => {
+    act(store, (s) => ({ ...s, ui: { ...(s.ui || {}), paused: !(s.ui && s.ui.paused) } }));
+  });
+
+  if (!visibilityBound) {
+    visibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        store.set((s) => s);
+      }
+    });
+  }
+
+  if (root.__tick) {
+    clearInterval(root.__tick);
+    root.__tick = null;
+  }
+
+  const card = store.get().live.cards[currentCardIndex(store)];
+  const hasRest = card.rows.some((r) => r.restEndsAt > Date.now());
+  if (hasRest) {
+    root.__tick = setInterval(() => {
+      const now = Date.now();
+      const liveCard = store.get().live.cards[currentCardIndex(store)];
+      const current = liveCard.rows.map((r) => remaining(r.restEndsAt, now));
+      const previous = root.__lastRemaining;
+      if (previous) {
+        const crossed = current.some((ms, i) => previous[i] > 0 && ms === 0);
+        if (crossed && navigator.vibrate) {
+          navigator.vibrate(200);
+        }
+      }
+      root.__lastRemaining = current;
+      store.set((s) => s);
+    }, 1000);
+  }
+}

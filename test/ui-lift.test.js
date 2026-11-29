@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultState } from '../src/schema.js';
+import { ensureWeek } from '../src/week.js';
+import { startSession, checkRow } from '../src/session.js';
+import { remaining, format } from '../src/timer.js';
+import { renderLiftCard } from '../src/ui/lift.js';
+
+// Slot 3 is the "chest-triceps" pairing: 3 lift cards (bench, incline,
+// fly), 1 superset (triceps pushdown A / skull crusher B), 1 cardio, 3
+// core cards -- 8 cards total. live.cards[0] is the bench card,
+// live.cards[3] is the superset, live.cards[5] is the first core card.
+function buildState(now) {
+  let state = defaultState(new Date(now));
+  state = ensureWeek(state, new Date(now));
+  state = startSession(state, 3, now);
+  return state;
+}
+
+function classesForRow(html, rowIndex) {
+  const match = new RegExp(`class="([^"]*)" data-row="${rowIndex}"`).exec(html);
+  return match ? match[1] : null;
+}
+
+test('renderLiftCard: bench (lift) card shows name, progress strip, rows, last time, percent line, and controls', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const card = state.live.cards[0];
+  const html = renderLiftCard(state, card, { now });
+
+  assert.ok(html.includes('Barbell Bench Press'));
+  assert.ok(html.includes('1 of 8'));
+
+  const rowCount = (html.match(/175 lb × 5/g) || []).length;
+  assert.equal(rowCount, 4);
+
+  assert.ok(html.includes('First time'));
+  assert.ok(html.includes('175 lb is 85% of your 205 max'));
+  assert.ok(html.includes('Adjust'));
+  assert.ok(html.includes('Skip exercise'));
+  assert.ok(html.includes('Done set'));
+
+  // Row 0 is the active row (nothing checked yet).
+  assert.equal(classesForRow(html, 0), 'row active');
+});
+
+test('renderLiftCard: checking a row marks it checked and advances the active row', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const afterCheck = checkRow(state, 0, 0, now);
+  const card = afterCheck.live.cards[0];
+  const html = renderLiftCard(afterCheck, card, { now });
+
+  assert.equal(classesForRow(html, 0), 'row checked');
+  assert.equal(classesForRow(html, 1), 'row active');
+});
+
+test('renderLiftCard: bench card reads "Next exercise" once every row is checked', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  for (let i = 0; i < 4; i++) {
+    state = checkRow(state, 0, i, now);
+  }
+  const card = state.live.cards[0];
+  const html = renderLiftCard(state, card, { now });
+
+  assert.ok(html.includes('Next exercise'));
+  assert.ok(!html.includes('Done set'));
+});
+
+test('renderLiftCard: a row with a future restEndsAt renders the rest bar', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const restState = {
+    ...state,
+    live: {
+      ...state.live,
+      cards: state.live.cards.map((c, i) =>
+        i === 0
+          ? { ...c, rows: c.rows.map((r, ri) => (ri === 0 ? { ...r, restEndsAt: now + 60000 } : r)) }
+          : c
+      ),
+    },
+  };
+  const card = restState.live.cards[0];
+  const html = renderLiftCard(restState, card, { now });
+
+  assert.ok(html.includes('class="rest"'));
+  assert.equal(format(remaining(now + 60000, now)), '1:00');
+  assert.ok(html.includes('1:00'));
+});
+
+test('renderLiftCard: superset card labels rows 1A..3B', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const card = state.live.cards[3];
+  const html = renderLiftCard(state, card, { now });
+
+  assert.ok(html.includes('>1A<'));
+  assert.ok(html.includes('>3B<'));
+  assert.ok(html.includes('Superset'));
+});
+
+test('renderLiftCard: superset figure and pill track the active half (A, then B)', () => {
+  const now = Date.now();
+  const state = buildState(now);
+
+  // Before any check, the active row is 1A -> figure/pill show A.
+  const beforeHtml = renderLiftCard(state, state.live.cards[3], { now });
+  assert.ok(beforeHtml.includes('<span class="on">A '));
+
+  // After checking 1A, the active row is 1B -> figure/pill show B.
+  const afterA = checkRow(state, 3, 0, now);
+  const card = afterA.live.cards[3];
+  const html = renderLiftCard(afterA, card, { now });
+
+  assert.ok(html.includes('/0060.webp')); // barbell-skull-crusher's figure id
+  assert.ok(html.includes('<span class="on">B '));
+});
+
+test('renderLiftCard: core card has no Adjust, no percent line, and a reps/seconds chip', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const card = state.live.cards[5];
+  const html = renderLiftCard(state, card, { now });
+
+  assert.ok(!html.includes('Adjust'));
+  assert.ok(!html.includes('% of your'));
+  assert.ok(/\d+ s</.test(html) || /\d+ reps</.test(html));
+});
