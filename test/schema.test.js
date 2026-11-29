@@ -212,3 +212,51 @@ test('migrate: never aliases raw.week.slots or the slot objects inside it', () =
   assert.equal(raw.week.slots[0].tier, DEFAULT_WEEK[0].tier);
   assert.equal(raw.week.slots.length, 7);
 });
+
+test('migrate: slims a legacy session whose cards still carry every row', () => {
+  const legacyCard = {
+    type: 'lift',
+    exerciseIds: ['barbell-bench-press'],
+    skipped: false,
+    rows: [
+      {
+        exerciseId: 'barbell-bench-press',
+        setIndex: 0,
+        label: '1',
+        prescribedWeight: 175,
+        prescribedReps: 5,
+        weight: 175,
+        reps: 5,
+        checked: true,
+        checkedAt: 1000,
+        restEndsAt: null,
+      },
+    ],
+  };
+  const raw = {
+    v: 1,
+    sessions: [
+      {
+        id: 's1',
+        startedAt: 1000,
+        endedAt: 2000,
+        pairingId: 'chest-triceps',
+        slotIndex: 0,
+        programVersion: 1,
+        status: 'done',
+        cards: [legacyCard],
+        sets: [],
+        cardio: { machine: 'treadmill', minutes: 20 },
+      },
+    ],
+  };
+
+  const result = migrate(raw);
+  const card = result.sessions[0].cards[0];
+
+  assert.deepEqual(Object.keys(card).sort(), ['exerciseIds', 'skipped', 'skippedAt', 'type']);
+  assert.equal(card.skippedAt, null);
+  assert.deepEqual(card.exerciseIds, ['barbell-bench-press']);
+  // The input is never mutated.
+  assert.equal(raw.sessions[0].cards[0].rows.length, 1);
+});

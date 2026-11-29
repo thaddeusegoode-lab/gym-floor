@@ -795,3 +795,64 @@ test('applyProgression: a card skipped after checked rows still feeds nothing in
 
   assert.equal(result.adjusts['barbell-bench-press'], undefined);
 });
+
+// ---------------------------------------------------------------------------
+// Stored session size (finding 7). `cards` kept every row, duplicating
+// `sets` -- a finished session was ~10 KB, and a year of training would
+// have run into iOS Safari's storage limits.
+// ---------------------------------------------------------------------------
+
+function finishedSession() {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkEveryRow(state);
+  state = finishCardio(state, NOW + 1000);
+  return finishSession(state, NOW + 2000).sessions[0];
+}
+
+test('finishSession: the stored cards are slim -- type, exerciseIds, skipped, skippedAt, no rows', () => {
+  const session = finishedSession();
+
+  for (const card of session.cards) {
+    assert.deepEqual(
+      Object.keys(card).sort(),
+      ['exerciseIds', 'skipped', 'skippedAt', 'type'],
+      `unexpected keys on a stored ${card.type} card: ${Object.keys(card).join(',')}`
+    );
+  }
+});
+
+test('finishSession: a full finished session serializes well under 5 KB', () => {
+  const session = finishedSession();
+  const bytes = JSON.stringify(session).length;
+
+  // 25 logged sets at the spec's set shape are ~4 KB on their own; the
+  // point of the fix is that `cards` no longer duplicates them (the same
+  // session was 10,072 bytes before).
+  assert.ok(bytes < 5000, `expected under 5000 bytes, got ${bytes}`);
+  assert.ok(JSON.stringify(session.cards).length < 800, 'slim cards should be a rounding error');
+});
+
+test('finishSession: a skipped card stays slim and keeps its skippedAt', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = skipCard(state, 0, NOW + 1000);
+  const session = finishSession(state, NOW + 2000).sessions[0];
+
+  assert.equal(session.cards[0].skipped, true);
+  assert.equal(session.cards[0].skippedAt, NOW + 1000);
+  assert.equal(session.cards[0].rows, undefined);
+});
+
+test('summaryFromSession: tallies sets and pounds moved from `sets`, not from card rows', () => {
+  const session = finishedSession();
+  const summary = summaryFromSession(session);
+
+  const expectedSets = session.sets.filter((s) => !s.skipped).length;
+  const expectedLb = session.sets
+    .filter((s) => !s.skipped && typeof s.weight === 'number')
+    .reduce((sum, s) => sum + s.weight * s.reps, 0);
+
+  assert.equal(summary.status, 'done');
+  assert.equal(summary.sets, expectedSets);
+  assert.equal(summary.lbMoved, expectedLb);
+  assert.equal(summary.durationMs, session.endedAt - session.startedAt);
+});

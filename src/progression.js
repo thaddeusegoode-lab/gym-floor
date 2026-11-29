@@ -1,113 +1,135 @@
-import { LIFTS } from './program.js';
+import { LIFTS, PAIRINGS } from './program.js';
 
 /**
- * Evaluate a lift's performance based on rows and current streak.
+ * Evaluate a lift's performance in one session.
  *
- * A row is "hit" when reps >= prescribedReps && weight >= prescribedWeight.
- * Only rows with checked === true are considered. A row with checked === false
- * counts as short. A row not hit is short.
+ * A row is "hit" when `reps >= prescribedReps && weight >= prescribedWeight`.
+ * Anything else is short, and so is every prescribed set that is missing
+ * from `rows` -- a stored session's `sets` simply has no entry for a set
+ * that was never checked, which is why `expectedSets` exists. (A live row
+ * with `checked === false` also counts as short, for callers that pass live
+ * rows.)
  *
  * Returns:
- * - { deltaSteps: 1, streak: 0 } if shortCount === 0 (success)
- * - { deltaSteps: 0, streak: 1 } if shortCount === 1 (one miss) or shortCount >= 2 with streak === 0
- * - { deltaSteps: -1, streak: 0 } if shortCount >= 2 and streak >= 1 (failure with existing streak)
- * - { deltaSteps: 0, streak } if rows are empty (unchanged)
+ * - `{ deltaSteps: 1, streak: 0 }` when nothing was short (full success)
+ * - `{ deltaSteps: 0, streak: 1 }` when one set was short, or on the first
+ *   session with two or more short
+ * - `{ deltaSteps: -1, streak: 0 }` on a second consecutive 2+-short session
+ * - `{ deltaSteps: 0, streak }` when nothing was expected or logged
  *
- * @param {Array} rows - rows from a finished card
- * @param {number} [streak=0] - current streak
- * @returns {Object} { deltaSteps, streak }
+ * @param {Array} rows - the lift's logged sets (or live rows)
+ * @param {number} [streak=0] - consecutive 2+-short sessions so far
+ * @param {number} [expectedSets] - sets the program prescribed; defaults to
+ *   `rows.length` (nothing missing)
+ * @returns {{ deltaSteps: number, streak: number }}
  */
-export function evaluateLift(rows, streak = 0) {
-  if (!rows || rows.length === 0) {
+export function evaluateLift(rows, streak = 0, expectedSets = undefined) {
+  const logged = rows || [];
+  const expected =
+    expectedSets === undefined || expectedSets === null ? logged.length : expectedSets;
+
+  if (logged.length === 0 && expected === 0) {
     return { deltaSteps: 0, streak };
   }
 
-  // Count rows not hit
-  let shortCount = 0;
-  for (const row of rows) {
-    // Unchecked rows count as short
+  // Sets the program asked for that never got logged.
+  let shortCount = Math.max(0, expected - logged.length);
+
+  for (const row of logged) {
     if (row.checked === false) {
       shortCount++;
     } else if (row.reps < row.prescribedReps || row.weight < row.prescribedWeight) {
-      // Checked but didn't meet targets
       shortCount++;
     }
   }
 
   if (shortCount === 0) {
-    // All hit: success, reset streak
     return { deltaSteps: 1, streak: 0 };
-  } else if (shortCount === 1) {
-    // One miss: increment streak but no deltaSteps change
-    return { deltaSteps: 0, streak: 1 };
-  } else if (shortCount >= 2) {
-    // Two or more misses
-    if (streak >= 1) {
-      // Had a streak: drop weight and reset streak
-      return { deltaSteps: -1, streak: 0 };
-    } else {
-      // No prior streak: set streak to 1
-      return { deltaSteps: 0, streak: 1 };
-    }
   }
+
+  if (shortCount === 1) {
+    return { deltaSteps: 0, streak: 1 };
+  }
+
+  if (streak >= 1) {
+    return { deltaSteps: -1, streak: 0 };
+  }
+  return { deltaSteps: 0, streak: 1 };
 }
 
 /**
- * Apply progression to state based on session results.
+ * How many sets the program prescribed for `exerciseId` on `card`, or null
+ * when that cannot be known (an unknown pairingId, or a lift the pairing
+ * does not list) -- in which case nothing counts as missing.
  *
- * For each card of type 'lift' or 'superset' that is not skipped:
- * - Group rows by exerciseId
- * - Call evaluateLift for each exercise's rows
- * - Update adjusts[slug] by deltaSteps × LIFTS[slug].step
- * - Update streaks[slug] with the new streak
+ * Superset rows are interleaved A/B and capped at the shorter of the two
+ * lifts, matching `buildSupersetCard`.
+ */
+function expectedSetsFor(session, card, exerciseId) {
+  const pairing = PAIRINGS.find((p) => p.id === session.pairingId);
+  if (!pairing) {
+    return null;
+  }
+
+  if (card.type === 'superset') {
+    const counts = card.exerciseIds
+      .map((id) => pairing.lifts.find((l) => l.exerciseId === id))
+      .filter(Boolean)
+      .map((l) => l.sets);
+    return counts.length === card.exerciseIds.length ? Math.min(...counts) : null;
+  }
+
+  const entry = pairing.lifts.find((l) => l.exerciseId === exerciseId);
+  return entry ? entry.sets : null;
+}
+
+/**
+ * Apply progression to state from a finished session record.
  *
- * Core and cardio cards are ignored. Skipped cards leave adjusts and streaks untouched.
+ * For each stored card of type 'lift' or 'superset' that is not skipped,
+ * each of its exercises is evaluated from the session's `sets` (stored
+ * cards are slim and carry no rows) against the set count the program
+ * prescribed, then `adjusts[slug]` moves by `deltaSteps x LIFTS[slug].step`
+ * and `streaks[slug]` is updated.
+ *
+ * Core and cardio cards are ignored. Skipped cards leave adjusts and
+ * streaks untouched, even when some of their sets were logged before the
+ * skip.
  *
  * @param {Object} state - { adjusts, streaks, ... }
- * @param {Object} session - { cards, ... } where each card is { type, exerciseIds, rows, skipped }
+ * @param {Object} session - a `state.sessions` entry: { cards, sets, pairingId, ... }
  * @returns {Object} new state with updated adjusts and streaks
  */
 export function applyProgression(state, session) {
   const newAdjusts = { ...state.adjusts };
   const newStreaks = { ...state.streaks };
+  const allSets = session.sets || [];
 
   for (const card of session.cards || []) {
-    // Skip core and cardio cards
-    if (card.type === 'core' || card.type === 'cardio') {
+    if (card.type !== 'lift' && card.type !== 'superset') {
       continue;
     }
-
-    // Skip skipped cards
     if (card.skipped) {
       continue;
     }
 
-    // Process lift and superset cards
-    if (card.type === 'lift' || card.type === 'superset') {
-      // Group rows by exerciseId
-      const rowsByExercise = {};
-      for (const row of card.rows || []) {
-        if (!rowsByExercise[row.exerciseId]) {
-          rowsByExercise[row.exerciseId] = [];
-        }
-        rowsByExercise[row.exerciseId].push(row);
+    for (const exerciseId of card.exerciseIds) {
+      const rows = allSets
+        .filter((s) => s.exerciseId === exerciseId && !s.skipped)
+        .sort((a, b) => a.setIndex - b.setIndex);
+
+      const currentStreak = newStreaks[exerciseId] || 0;
+      const result = evaluateLift(
+        rows,
+        currentStreak,
+        expectedSetsFor(session, card, exerciseId)
+      );
+
+      const lift = LIFTS[exerciseId];
+      if (lift && result.deltaSteps !== 0) {
+        newAdjusts[exerciseId] = (newAdjusts[exerciseId] || 0) + result.deltaSteps * lift.step;
       }
-
-      // Apply progression for each exercise
-      for (const exerciseId in rowsByExercise) {
-        const exerciseRows = rowsByExercise[exerciseId];
-        const currentStreak = newStreaks[exerciseId] || 0;
-        const result = evaluateLift(exerciseRows, currentStreak);
-
-        // Update adjusts
-        const lift = LIFTS[exerciseId];
-        if (lift && result.deltaSteps !== 0) {
-          newAdjusts[exerciseId] = (newAdjusts[exerciseId] || 0) + result.deltaSteps * lift.step;
-        }
-
-        // Update streaks
-        newStreaks[exerciseId] = result.streak;
-      }
+      newStreaks[exerciseId] = result.streak;
     }
   }
 

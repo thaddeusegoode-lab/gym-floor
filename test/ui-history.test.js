@@ -240,3 +240,57 @@ test('renderHistory: a session with an unknown pairingId renders instead of thro
     renderHistory(withHistoryUi(broken, { session: 's-a' }), {})
   );
 });
+
+// ---------------------------------------------------------------------------
+// Detail mode against the stored (slim card) shape -- finding 7. Groups
+// come from the slim cards' exerciseIds, chips from `sets`.
+// ---------------------------------------------------------------------------
+
+test('renderHistory: detail renders from slim cards (no rows) -- chips from sets, plus "skipped"', () => {
+  const slimB = {
+    ...sessionB,
+    cards: sessionB.cards.map((c) => ({
+      type: c.type,
+      exerciseIds: c.exerciseIds,
+      skipped: c.skipped,
+      skippedAt: c.skipped ? sessionB.startedAt + 1000 : null,
+    })),
+  };
+  const state = withHistoryUi({ ...defaultState(), sessions: [slimB] }, { session: 's-b' });
+  const html = renderHistory(state, {});
+
+  assert.ok(html.includes('175 × 5'));
+  assert.ok(html.includes('skipped'));
+  assert.ok(html.includes('Barbell Bench Press'));
+  assert.ok(html.includes('Cable Triceps Pushdown'));
+});
+
+test('renderHistory: a card skipped after a logged set shows both the set and the skip', () => {
+  const session = {
+    ...sessionA,
+    id: 's-c',
+    status: 'partial',
+    cards: [
+      {
+        type: 'lift',
+        exerciseIds: ['barbell-bench-press'],
+        skipped: true,
+        skippedAt: sessionA.startedAt + 2000,
+      },
+    ],
+    sets: [
+      ...sessionA.sets,
+      {
+        sessionId: 's-c',
+        exerciseId: 'barbell-bench-press',
+        skipped: true,
+        at: sessionA.startedAt + 2000,
+      },
+    ],
+  };
+  const state = withHistoryUi({ ...defaultState(), sessions: [session] }, { session: 's-c' });
+  const html = renderHistory(state, {});
+
+  assert.ok(html.includes('165 × 5'), 'the set logged before the skip is still shown');
+  assert.ok(html.includes('skipped'));
+});

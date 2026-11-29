@@ -168,19 +168,21 @@ function statusTagHtml(status) {
     : h`<span class="hist-tag done">done</span>`;
 }
 
+// Chips come from `sets` grouped by exerciseId (stored cards are slim and
+// carry no rows). A skipped card still shows whatever was logged before the
+// skip, then the `skipped` tag.
 function setChipsHtml(session, card, exerciseId) {
-  if (card.skipped) {
-    return h`<span class="hist-chip muted">skipped</span>`;
-  }
-  const sets = session.sets
+  const sets = (session.sets || [])
     .filter((s) => s.exerciseId === exerciseId && !s.skipped)
     .sort((a, b) => a.setIndex - b.setIndex);
 
+  const skippedChip = card.skipped ? h`<span class="hist-chip muted">skipped</span>` : '';
+
   if (sets.length === 0) {
-    return h`<span class="hist-chip muted">&mdash;</span>`;
+    return skippedChip || h`<span class="hist-chip muted">&mdash;</span>`;
   }
 
-  return sets
+  const chips = sets
     .map((s) => {
       if (typeof s.weight !== 'number') {
         const unit = coreUnit(exerciseId);
@@ -190,6 +192,8 @@ function setChipsHtml(session, card, exerciseId) {
       return h`<span class="hist-chip">${s.weight} × ${s.reps}</span>`;
     })
     .join('');
+
+  return chips + skippedChip;
 }
 
 function exerciseGroupHtml(session, card, exerciseId) {

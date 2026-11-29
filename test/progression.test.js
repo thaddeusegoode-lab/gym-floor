@@ -42,93 +42,147 @@ test('evaluateLift: two rows short with streak 1 returns deltaSteps -1 and strea
   assert.deepEqual(result, { deltaSteps: -1, streak: 0 });
 });
 
-test('applyProgression: adds 5 to bench adjusts for successful lift', () => {
-  const state = {
-    adjusts: {},
-    streaks: {},
+// ---------------------------------------------------------------------------
+// applyProgression reads a stored session's `sets` (finding 7: cards no
+// longer carry rows). `expectedSets` comes from the program, so a set that
+// was never checked is absent from `sets` and still counts as short.
+// ---------------------------------------------------------------------------
+
+function liftSet(exerciseId, setIndex, overrides = {}) {
+  const base = {
+    'barbell-bench-press': { weight: 175, reps: 5 },
+    'cable-chest-fly': { weight: 70, reps: 12 },
+    'cable-triceps-pushdown': { weight: 100, reps: 10 },
+    'barbell-skull-crusher': { weight: 50, reps: 12 },
+  }[exerciseId];
+  return {
+    sessionId: 's1',
+    exerciseId,
+    setIndex,
+    prescribedWeight: base.weight,
+    prescribedReps: base.reps,
+    weight: base.weight,
+    reps: base.reps,
+    at: 1000 + setIndex,
+    ...overrides,
   };
-  const session = {
-    cards: [
-      {
-        type: 'lift',
-        exerciseIds: ['barbell-bench-press'],
-        skipped: false,
-        rows: [
-          { exerciseId: 'barbell-bench-press', weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
-          { exerciseId: 'barbell-bench-press', weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
-          { exerciseId: 'barbell-bench-press', weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
-        ],
-      },
-    ],
-  };
-  const result = applyProgression(state, session);
+}
+
+function storedSession({ cards, sets, pairingId = 'chest-triceps' }) {
+  return { id: 's1', pairingId, programVersion: 1, status: 'done', cards, sets };
+}
+
+function slim(type, exerciseIds, skipped = false) {
+  return { type, exerciseIds, skipped, skippedAt: skipped ? 2000 : null };
+}
+
+test('applyProgression: adds 5 to bench adjusts when every prescribed set hit', () => {
+  // chest-triceps prescribes 4 sets of bench.
+  const session = storedSession({
+    cards: [slim('lift', ['barbell-bench-press'])],
+    sets: [0, 1, 2, 3].map((i) => liftSet('barbell-bench-press', i)),
+  });
+  const result = applyProgression({ adjusts: {}, streaks: {} }, session);
   assert.equal(result.adjusts['barbell-bench-press'], 5);
 });
 
-test('applyProgression: adds 10 to cable lift adjusts for successful lift', () => {
-  const state = {
-    adjusts: {},
-    streaks: {},
-  };
-  const session = {
-    cards: [
-      {
-        type: 'lift',
-        exerciseIds: ['cable-chest-fly'],
-        skipped: false,
-        rows: [
-          { exerciseId: 'cable-chest-fly', weight: 70, reps: 12, prescribedWeight: 70, prescribedReps: 12, checked: true },
-          { exerciseId: 'cable-chest-fly', weight: 70, reps: 12, prescribedWeight: 70, prescribedReps: 12, checked: true },
-          { exerciseId: 'cable-chest-fly', weight: 70, reps: 12, prescribedWeight: 70, prescribedReps: 12, checked: true },
-        ],
-      },
-    ],
-  };
-  const result = applyProgression(state, session);
+test('applyProgression: adds 10 to a cable lift when every prescribed set hit', () => {
+  // chest-triceps prescribes 3 sets of cable chest fly.
+  const session = storedSession({
+    cards: [slim('lift', ['cable-chest-fly'])],
+    sets: [0, 1, 2].map((i) => liftSet('cable-chest-fly', i)),
+  });
+  const result = applyProgression({ adjusts: {}, streaks: {} }, session);
   assert.equal(result.adjusts['cable-chest-fly'], 10);
 });
 
-test('applyProgression: skipped card leaves adjusts untouched', () => {
-  const state = {
-    adjusts: { 'barbell-bench-press': 0 },
-    streaks: {},
-  };
-  const session = {
-    cards: [
-      {
-        type: 'lift',
-        exerciseIds: ['barbell-bench-press'],
-        skipped: true,
-        rows: [
-          { exerciseId: 'barbell-bench-press', weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
-          { exerciseId: 'barbell-bench-press', weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
-        ],
-      },
+test('applyProgression: an unchecked set is absent from `sets` and still counts as short', () => {
+  // Three of four prescribed bench sets logged, all hit: one short, so no
+  // step up.
+  const session = storedSession({
+    cards: [slim('lift', ['barbell-bench-press'])],
+    sets: [0, 1, 2].map((i) => liftSet('barbell-bench-press', i)),
+  });
+  const result = applyProgression({ adjusts: {}, streaks: {} }, session);
+
+  assert.equal(result.adjusts['barbell-bench-press'], undefined);
+});
+
+test('applyProgression: two unchecked sets with a streak already running drops the adjust', () => {
+  const session = storedSession({
+    cards: [slim('lift', ['barbell-bench-press'])],
+    sets: [0, 1].map((i) => liftSet('barbell-bench-press', i)),
+  });
+  const result = applyProgression(
+    { adjusts: { 'barbell-bench-press': 10 }, streaks: { 'barbell-bench-press': 1 } },
+    session
+  );
+
+  assert.equal(result.adjusts['barbell-bench-press'], 5);
+  assert.equal(result.streaks['barbell-bench-press'], 0);
+});
+
+test('applyProgression: skipped card leaves adjusts untouched even though its sets were logged', () => {
+  const session = storedSession({
+    cards: [slim('lift', ['barbell-bench-press'], true)],
+    sets: [
+      ...[0, 1, 2, 3].map((i) => liftSet('barbell-bench-press', i)),
+      { sessionId: 's1', exerciseId: 'barbell-bench-press', skipped: true, at: 2000 },
     ],
-  };
-  const result = applyProgression(state, session);
+  });
+  const result = applyProgression({ adjusts: { 'barbell-bench-press': 0 }, streaks: {} }, session);
   assert.equal(result.adjusts['barbell-bench-press'], 0);
 });
 
 test('applyProgression: applies progression to both exercises in a superset', () => {
-  const state = {
-    adjusts: {},
-    streaks: {},
-  };
-  const session = {
-    cards: [
-      {
-        type: 'superset',
-        exerciseIds: ['barbell-bench-press', 'cable-triceps-pushdown'],
-        skipped: false,
-        rows: [
-          { exerciseId: 'barbell-bench-press', weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5, checked: true },
-          { exerciseId: 'cable-triceps-pushdown', weight: 100, reps: 10, prescribedWeight: 100, prescribedReps: 10, checked: true },
-        ],
-      },
+  // chest-triceps' superset is pushdown (3 sets) + skull crusher (3 sets).
+  const session = storedSession({
+    cards: [slim('superset', ['cable-triceps-pushdown', 'barbell-skull-crusher'])],
+    sets: [
+      ...[0, 1, 2].map((i) => liftSet('cable-triceps-pushdown', i)),
+      ...[0, 1, 2].map((i) => liftSet('barbell-skull-crusher', i)),
     ],
-  };
-  const result = applyProgression(state, session);
-  assert.equal(result.adjusts['barbell-bench-press'], 5);
+  });
+  const result = applyProgression({ adjusts: {}, streaks: {} }, session);
+
   assert.equal(result.adjusts['cable-triceps-pushdown'], 10);
+  assert.equal(result.adjusts['barbell-skull-crusher'], 5);
+});
+
+test('applyProgression: core and cardio cards are ignored', () => {
+  const session = storedSession({
+    cards: [slim('core', ['plank']), slim('cardio', [])],
+    sets: [{ sessionId: 's1', exerciseId: 'plank', setIndex: 0, prescribedWeight: null, prescribedReps: 45, weight: null, reps: 45, at: 1000 }],
+  });
+  const result = applyProgression({ adjusts: {}, streaks: {} }, session);
+  assert.deepEqual(result.adjusts, {});
+  assert.deepEqual(result.streaks, {});
+});
+
+test('applyProgression: an unknown pairingId invents no shortfall (expectedSets falls back to what was logged)', () => {
+  const session = storedSession({
+    pairingId: 'legs-and-vibes',
+    cards: [slim('lift', ['barbell-bench-press'])],
+    sets: [0, 1].map((i) => liftSet('barbell-bench-press', i)),
+  });
+  const result = applyProgression({ adjusts: {}, streaks: {} }, session);
+  assert.equal(result.adjusts['barbell-bench-press'], 5);
+});
+
+// ---------------------------------------------------------------------------
+// evaluateLift's expectedSets argument
+// ---------------------------------------------------------------------------
+
+test('evaluateLift: expectedSets beyond the rows given counts the missing sets as short', () => {
+  const rows = [
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5 },
+    { weight: 185, reps: 5, prescribedWeight: 185, prescribedReps: 5 },
+  ];
+  assert.deepEqual(evaluateLift(rows, 0, 4), { deltaSteps: 0, streak: 1 });
+  assert.deepEqual(evaluateLift(rows, 1, 4), { deltaSteps: -1, streak: 0 });
+  assert.deepEqual(evaluateLift(rows, 0, 2), { deltaSteps: 1, streak: 0 });
+});
+
+test('evaluateLift: no rows and no expected sets leaves the streak alone', () => {
+  assert.deepEqual(evaluateLift([], 1, 0), { deltaSteps: 0, streak: 1 });
 });

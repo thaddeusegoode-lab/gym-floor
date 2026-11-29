@@ -1,4 +1,5 @@
 import { DEFAULT_WEEK, PAIRING_IDS, PROGRAM_VERSION } from './program.js';
+import { slimCard } from './session.js';
 
 export const SCHEMA_V = 1;
 
@@ -87,6 +88,15 @@ export function migrate(raw) {
   if (raw.week) {
     const slots = Array.isArray(raw.week.slots) ? raw.week.slots : defaults.week.slots;
     result.week = { ...defaults.week, ...raw.week, slots: slots.map(migrateSlot) };
+  }
+
+  // Sessions written before the cards/sets split carried every row twice
+  // (~10 KB a session). Slim them on the way in.
+  if (Array.isArray(raw.sessions)) {
+    result.sessions = raw.sessions.map((session) => ({
+      ...session,
+      cards: Array.isArray(session.cards) ? session.cards.map(slimCard) : [],
+    }));
   }
 
   return result;

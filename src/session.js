@@ -412,11 +412,30 @@ function flattenSets(live, endedAt) {
 }
 
 /**
+ * The stored form of a card: structure only. The live card's `rows` are
+ * what `sets` is built from, so keeping them on the session record
+ * duplicated every logged set (a finished session was ~10 KB, over half of
+ * it rows). What History and progression still need from a card is which
+ * exercises it held, in what order, and whether it was skipped.
+ *
+ * @param {object} card - a live card
+ * @returns {{ type: string, exerciseIds: string[], skipped: boolean, skippedAt: number|null }}
+ */
+export function slimCard(card) {
+  return {
+    type: card.type,
+    exerciseIds: Array.isArray(card.exerciseIds) ? [...card.exerciseIds] : [],
+    skipped: Boolean(card.skipped),
+    skippedAt: card.skippedAt === undefined ? null : card.skippedAt,
+  };
+}
+
+/**
  * Closes out the live session: flattens checked rows (plus one skip entry
  * per skipped card's exercises) into `sets`, appends the session record to
- * `sessions`, marks the slot's `doneSessionId` when every non-skipped card
- * is done, and clears `live`. Runs `ensureWeek` first so a week rollover
- * mid-session still marks the right (reset) week.
+ * `sessions` with slim cards, marks the slot's `doneSessionId` when every
+ * non-skipped card is done, and clears `live`. Runs `ensureWeek` first so a
+ * week rollover mid-session still marks the right (reset) week.
  *
  * @param {object} state
  * @param {number} now - ms timestamp
@@ -439,7 +458,7 @@ export function finishSession(state, now, endedAt = now) {
     slotIndex: live.slotIndex,
     programVersion: live.programVersion,
     status,
-    cards: live.cards,
+    cards: live.cards.map(slimCard),
     sets,
     cardio: {
       machine: cardioCard.machine,
@@ -600,7 +619,8 @@ function pairingLabelFor(pairingId) {
 
 /**
  * Tallies checked rows (sets) and the pounds moved (weight x reps, over
- * checked rows that have a weight) across a set of cards.
+ * checked rows that have a weight) across a set of LIVE cards. Stored
+ * cards are slim and have no rows -- `summaryFromSession` tallies `sets`.
  */
 function tallyCards(cards) {
   let sets = 0;
@@ -637,14 +657,24 @@ export function summaryFromLive(live, now) {
 
 /**
  * Builds a Done-screen summary from a closed-out session record (has its
- * own `endedAt`).
+ * own `endedAt`). Tallies `sets` rather than card rows -- stored cards are
+ * slim (see `slimCard`) -- and takes the status the session was closed
+ * with rather than recomputing it.
  *
  * @param {object} session - an entry of state.sessions
  */
 export function summaryFromSession(session) {
-  const { sets, lbMoved } = tallyCards(session.cards);
+  let sets = 0;
+  let lbMoved = 0;
+  for (const set of session.sets || []) {
+    if (set.skipped) continue;
+    sets += 1;
+    if (typeof set.weight === 'number') {
+      lbMoved += set.weight * set.reps;
+    }
+  }
   return {
-    status: session.cards.every(cardDone) ? 'done' : 'partial',
+    status: session.status === 'partial' ? 'partial' : 'done',
     pairingLabel: pairingLabelFor(session.pairingId),
     sets,
     lbMoved,
