@@ -227,7 +227,7 @@ export function renderLiftCard(state, card, { now }) {
     ${raw(howto)}
     <div class="sets-area">${raw(rowsHtml)}</div>
     <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
-    <button type="button" class="link" data-skip>Skip exercise</button>
+    <button type="button" class="link-block" data-skip>Skip exercise</button>
   </div>`;
 }
 
@@ -246,6 +246,44 @@ function currentCardIndex(store) {
   return store.get().live.cardIndex;
 }
 
+// ---------------------------------------------------------------------------
+// Pure state transitions for the three actions that can leave the open −/+
+// stepper pointing at a row that is no longer the active one (checking a
+// row via the check button or the primary button, advancing past a done
+// card, and skipping). Each closes `ui.stepper` on its way out so a stale
+// stepper never survives under a card that just changed. Exported so these
+// can be exercised directly in tests without a DOM.
+// ---------------------------------------------------------------------------
+function closeStepper(state) {
+  return { ...state, ui: { ...(state.ui || {}), stepper: null } };
+}
+
+export function checkAction(state, rowIndex, now) {
+  const cardIndex = state.live.cardIndex;
+  const card = state.live.cards[cardIndex];
+  const row = card.rows[rowIndex];
+  const next = row.checked
+    ? uncheckRow(state, cardIndex, rowIndex)
+    : checkRow(state, cardIndex, rowIndex, now);
+  return closeStepper(next);
+}
+
+export function primaryAction(state, now) {
+  const cardIndex = state.live.cardIndex;
+  const card = state.live.cards[cardIndex];
+  if (activeRow(card) !== null) {
+    return closeStepper(checkRow(state, cardIndex, activeRow(card), now));
+  }
+  if (cardDone(card)) {
+    return closeStepper(advance(state));
+  }
+  return closeStepper(state);
+}
+
+export function skipAction(state, now) {
+  return closeStepper(advance(skipCard(state, state.live.cardIndex, now)));
+}
+
 /**
  * Wires up a rendered lift/superset/core card: check toggling, the weight/
  * reps stepper, Done set / Next exercise / Skip exercise, Adjust, the
@@ -259,15 +297,7 @@ function currentCardIndex(store) {
 export function bindLiftCard(root, store, nav) {
   on(root, '[data-check]', 'click', (evt, el) => {
     const rowIndex = Number(el.dataset.check);
-    act(store, (s) => {
-      const cardIndex = s.live.cardIndex;
-      const card = s.live.cards[cardIndex];
-      const row = card.rows[rowIndex];
-      const next = row.checked
-        ? uncheckRow(s, cardIndex, rowIndex)
-        : checkRow(s, cardIndex, rowIndex, Date.now());
-      return { ...next, ui: { ...(next.ui || {}), stepper: null } };
-    });
+    act(store, (s) => checkAction(s, rowIndex, Date.now()));
   });
 
   on(root, '[data-nudge]', 'click', (evt, el) => {
@@ -288,21 +318,11 @@ export function bindLiftCard(root, store, nav) {
   });
 
   on(root, '[data-primary]', 'click', () => {
-    act(store, (s) => {
-      const cardIndex = s.live.cardIndex;
-      const card = s.live.cards[cardIndex];
-      if (activeRow(card) !== null) {
-        return checkRow(s, cardIndex, activeRow(card), Date.now());
-      }
-      if (cardDone(card)) {
-        return advance(s);
-      }
-      return s;
-    });
+    act(store, (s) => primaryAction(s, Date.now()));
   });
 
   on(root, '[data-skip]', 'click', () => {
-    act(store, (s) => advance(skipCard(s, s.live.cardIndex, Date.now())));
+    act(store, (s) => skipAction(s, Date.now()));
   });
 
   on(root, '[data-adjust]', 'click', (evt, el) => {

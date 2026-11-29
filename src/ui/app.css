@@ -276,9 +276,6 @@
   margin: -4px 0 10px;
 }
 
-.lift-card .pct-line .link {
-  color: var(--accent);
-}
 
 .lift-card .earned {
   display: inline-block;
@@ -451,7 +448,8 @@
   letter-spacing: 0.04em;
 }
 
-.lift-card .link {
+/* Block variant: the standalone "Skip exercise" button below the card. */
+.lift-card .link-block {
   width: 100%;
   min-height: 44px;
   border: none;
@@ -461,4 +459,21 @@
   font-size: var(--fs-14);
   cursor: pointer;
   margin-top: 6px;
+}
+
+/* Inline variant: "Adjust", sitting mid-line after "· " in the percent
+   line. Padding/negative margin keep the visual size unchanged while
+   giving the tap target a comfortable ~44px-tall hit area. */
+.lift-card .link {
+  display: inline;
+  min-height: 0;
+  width: auto;
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 6px 2px;
+  margin: -6px -2px;
 }

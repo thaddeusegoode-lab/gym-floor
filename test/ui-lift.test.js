@@ -4,7 +4,7 @@ import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
 import { startSession, checkRow } from '../src/session.js';
 import { remaining, format } from '../src/timer.js';
-import { renderLiftCard } from '../src/ui/lift.js';
+import { renderLiftCard, checkAction, primaryAction, skipAction } from '../src/ui/lift.js';
 
 // Slot 3 is the "chest-triceps" pairing: 3 lift cards (bench, incline,
 // fly), 1 superset (triceps pushdown A / skull crusher B), 1 cardio, 3
@@ -116,6 +116,57 @@ test('renderLiftCard: superset figure and pill track the active half (A, then B)
 
   assert.ok(html.includes('/0060.webp')); // barbell-skull-crusher's figure id
   assert.ok(html.includes('<span class="on">B '));
+});
+
+test('checkAction: checking a row closes an open stepper on another row', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 0 } } };
+  const card = state.live.cards[0];
+  const htmlBefore = renderLiftCard(state, card, { now });
+  assert.ok(htmlBefore.includes('class="stepper"'));
+
+  const next = checkAction(state, 1, now);
+  const nextCard = next.live.cards[0];
+  const htmlAfter = renderLiftCard(next, nextCard, { now });
+  assert.ok(!htmlAfter.includes('class="stepper"'));
+});
+
+test('primaryAction: checking the active row via "Done set" closes an open stepper', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 0 } } };
+  const card = state.live.cards[0];
+  const htmlBefore = renderLiftCard(state, card, { now });
+  assert.ok(htmlBefore.includes('class="stepper"'));
+
+  const next = primaryAction(state, now);
+  const nextCard = next.live.cards[0];
+  const htmlAfter = renderLiftCard(next, nextCard, { now });
+  assert.ok(!htmlAfter.includes('class="stepper"'));
+});
+
+test('primaryAction: advancing past a done card closes an open stepper', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  for (let i = 0; i < 4; i++) {
+    state = checkRow(state, 0, i, now);
+  }
+  state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 3 } } };
+
+  const next = primaryAction(state, now);
+  assert.equal(next.live.cardIndex, 1);
+  assert.equal(next.ui.stepper, null);
+});
+
+test('skipAction: skipping an exercise closes an open stepper', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 0 } } };
+
+  const next = skipAction(state, now);
+  assert.equal(next.live.cardIndex, 1);
+  assert.equal(next.ui.stepper, null);
 });
 
 test('renderLiftCard: core card has no Adjust, no percent line, and a reps/seconds chip', () => {
