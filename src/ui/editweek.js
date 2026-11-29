@@ -30,7 +30,7 @@ function setUiEditweek(state, patch) {
 function ewRowHtml(item) {
   const pairingLabel = item.pairing.groups.join(' + ');
   const isRec = item.tier === 'rec';
-  const pillClass = isRec ? ' on accent' : '';
+  const pillClass = isRec ? ' on' : '';
   const pillText = isRec ? 'Rec' : 'Extra';
 
   return h`<div class="ew-row" data-slot="${item.slotIndex}">

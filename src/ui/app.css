@@ -1055,7 +1055,7 @@
   line-height: 1;
 }
 
-.pill {
+.ew-row .pill {
   min-width: 44px;
   height: 44px;
   padding: 0 12px;
@@ -1072,7 +1072,7 @@
   justify-content: center;
 }
 
-.pill.on {
+.ew-row .pill.on {
   border-color: var(--accent);
 }
 
