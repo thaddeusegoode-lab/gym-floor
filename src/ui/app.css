@@ -304,36 +304,98 @@ textarea:focus-visible,
   margin: 6px 0 16px;
 }
 
-/* Week rail: seven segments, the week at a glance, directly under the line
-   that counts it. Replaces a scroll-snapping strip of seven 132x96 cards
-   that said everything the list below says (finding 11) -- same numbers,
-   same groups, same status, 14 targets for seven workouts, and its own
-   horizontal scroll fighting the page's vertical one for one thumb. */
-.week-rail {
+/* Week strip: Home's one picker (finding 11's orchestrator ruling -- the
+   strip stays, the list below becomes status-only, so the screen asks
+   "which workout" once). Seven snap-scrolling cards, edge-bled to the
+   same 18px gutter as the headline above them. */
+.week-strip {
   display: flex;
-  gap: 4px;
-  margin-top: 8px;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 18px 12px;
+  margin: 0 -18px;
+  scrollbar-width: none;
 }
 
-.rail-seg {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border);
+.week-strip::-webkit-scrollbar {
+  display: none;
 }
 
-.rail-seg.rec {
-  background: var(--border-strong);
+.wk-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  flex: 0 0 132px;
+  min-height: 96px;
+  scroll-snap-align: start;
+  background: var(--surface);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  padding: 12px;
+  cursor: pointer;
 }
 
-.rail-seg.done {
-  background: var(--done);
+/* Finding 12: mark "next" with `--text` on the number and a stronger edge
+   -- not an accent border. Start stays the only red on Home. */
+.wk-card.next {
+  border-color: var(--border-strong);
 }
 
-/* Where Henry is: next up, or the live session. Not accent -- on Home the
-   Start button is the only red (finding 12). */
-.rail-seg.now {
-  background: var(--text);
+.wk-card.next .workout-num {
+  color: var(--text);
+}
+
+/* Finding 14: a card locked behind a live session elsewhere. Dimming it to
+   opacity put its words and number below the text floor and read as
+   "accidentally greyed out" rather than "not now, and here is why" --
+   which the card's own status now says. This replaces every other state
+   the card could be in: one fact at a time. */
+.wk-card.locked {
+  background: var(--ground);
+  border-color: var(--border);
+  color: var(--muted);
+  cursor: default;
+}
+
+.wk-card.locked .workout-num,
+.wk-card.locked .word {
+  color: var(--muted);
+}
+
+.wk-words {
+  margin-top: 4px;
+}
+
+.wk-status {
+  margin-top: auto;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-12);
+  color: var(--muted);
+  text-align: right;
+}
+
+.wk-status .check {
+  color: var(--done);
+  font-size: var(--fs-17);
+}
+
+.wk-extra {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+
+/* Finding 3's two-token rule: --accent fills and strokes only, so the
+   Resume word takes --accent-soft, never --accent. */
+.wk-resume {
+  font-size: var(--fs-12);
+  color: var(--accent-soft);
 }
 
 .week-list {
@@ -383,10 +445,12 @@ button.ew-open {
   padding: 14px;
 }
 
-/* Finding 14: a row locked behind a live session elsewhere. Dimming it to
-   opacity .45 put its words at 4.0:1 and its number at 2.2:1, and read as
-   "accidentally greyed out" rather than "not now, and here is why" --
-   which the row itself now says. Disabled still has to be readable. */
+/* Finding 14: a row whose workout is unavailable because a live session
+   is open elsewhere. Dimming it to opacity .45 put its words at 4.0:1 and
+   its number at 2.2:1, and read as "accidentally greyed out" rather than
+   "not now" -- the row's own status now says so in words ("in progress").
+   The strip above is Home's picker and enforces the actual lock; this row
+   is only ever a status display. */
 .row.locked {
   background: var(--ground);
   border-color: var(--border);

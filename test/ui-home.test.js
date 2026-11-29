@@ -40,24 +40,20 @@ test('renderHome: RECOMMENDED appears before EXTRA', () => {
   assert.ok(recIndex < extraIndex);
 });
 
-test('renderHome: exactly one Start button, inside the fourth row', () => {
+test('renderHome: exactly one Start button, on the fourth (next-up) row', () => {
   const html = renderHome(buildState());
-  // Counted by the primary's own class rather than by the word: since
-  // finding 9 the rows are buttons, so every openable row names its action
-  // in an aria-label too -- "exactly one Start" is about the one 64px slab.
+  // Counted by the primary's own class: the list is status-only now, so
+  // this is the one real <button> the list contains.
   const startCount = (html.match(/class="btn-primary start-btn"/g) || []).length;
   assert.equal(startCount, 1);
 
   // Slot 3 (the 4th rec slot, n=4) is the only undone rec slot -> nextUp.
-  const listStart = html.indexOf('week-list');
-  const fourthRowStart = html.indexOf('data-slot="3"', listStart);
-  const nextRowStart = html.indexOf('data-slot="4"', listStart);
-  assert.notEqual(fourthRowStart, -1);
-  assert.notEqual(nextRowStart, -1);
-  assert.ok(nextRowStart > fourthRowStart);
-
-  const fourthRowHtml = html.slice(fourthRowStart, nextRowStart);
-  assert.ok(fourthRowHtml.includes('Start'));
+  const listHtml = html.slice(html.indexOf('week-list'));
+  const nextIdx = listHtml.indexOf('class="row next"');
+  assert.notEqual(nextIdx, -1);
+  const startIdx = listHtml.indexOf('btn-primary start-btn', nextIdx);
+  assert.notEqual(startIdx, -1, 'the next row should contain the Start button directly');
+  assert.ok(listHtml.slice(nextIdx, startIdx + 80).includes('data-slot="3"'));
 });
 
 test('renderHome: no more muted Edit week / Maxes / History links -- the bottom tab bar replaces them -- but Week resets Monday. stays', () => {
@@ -81,124 +77,120 @@ test('renderHome: with no done slots, shows 0 OF 4 RECOMMENDED', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Finding 11: Home used to ask "which workout" twice -- a scroll-snapping
-// strip of seven 132x96 cards above a list of the same seven workouts. The
-// list is the picker; the strip is now a seven-segment rail that states the
-// week at a glance and takes no taps.
+// Orchestrator ruling (2026-11-29): the strip is restored as Home's one
+// picker; the list below is status-only. That satisfies finding 11 (one
+// picker, not two) while keeping Henry's "jump to any of the seven" strip.
+// Finding 12: the strip's own accent border is gone -- `next` is `--text`
+// on the number plus a `--border-strong` edge; Start stays the only red.
+// Finding 14: a locked card is `--ground`/`--border`/`--muted`, not opacity,
+// and says why.
 // ---------------------------------------------------------------------------
 
-test('renderHome: no week strip -- one picker, not two', () => {
+function cardFor(html, slotIndex) {
+  const re = new RegExp(
+    `<button type="button" class="([^"]*)" role="listitem" data-slot="${slotIndex}"([^>]*)>([\\s\\S]*?)<\\/button>`
+  );
+  const m = re.exec(html);
+  assert.ok(m, `expected a wk-card button for slot ${slotIndex}`);
+  return { full: m[0], className: m[1], attrs: m[2], inner: m[3] };
+}
+
+test('renderHome: the strip has seven wk-card buttons, one per workout, each with data-slot', () => {
   const html = renderHome(buildState());
-  assert.ok(!html.includes('week-strip'));
-  assert.ok(!html.includes('wk-card'));
-  // Seven workouts, seven tap targets at most (three are done, so four).
-  const slotTargets = (html.match(/data-slot="/g) || []).length;
-  assert.ok(slotTargets <= 7, `expected at most one target per workout, got ${slotTargets}`);
+  const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
+  const cards = stripHtml.match(/<button type="button" class="wk-card[^"]*" role="listitem" data-slot="\d"/g) || [];
+  assert.equal(cards.length, 7);
 });
 
-test('renderHome: the rail has one segment per workout and takes no taps', () => {
+test('renderHome: the next-up card carries --text on the number, no accent border', () => {
   const html = renderHome(buildState());
-  const rail = /<div class="week-rail" aria-hidden="true">([\s\S]*?)<\/div>/.exec(html);
-  assert.ok(rail, 'expected an aria-hidden week rail');
-  const segs = rail[1].match(/<span class="rail-seg[^"]*"><\/span>/g) || [];
-  assert.equal(segs.length, 7);
-  assert.ok(!rail[1].includes('data-slot'), 'the rail is a glance, not a picker');
+  // Slot 3 (n=4) is the only undone rec slot -> nextUp.
+  const card = cardFor(html, 3);
+  assert.ok(card.className.split(' ').includes('next'), `expected a next class: ${card.className}`);
+  assert.ok(!card.className.includes('accent'), 'the card itself carries no accent class');
+  assert.ok(!html.includes('wk-card next accent'));
 });
 
-test('renderHome: the rail marks done slots done and nextUp as now', () => {
+test('renderHome: done cards carry the done class and a check', () => {
   const html = renderHome(buildState());
-  const rail = /<div class="week-rail" aria-hidden="true">([\s\S]*?)<\/div>/.exec(html)[1];
-  const segs = rail.match(/<span class="(rail-seg[^"]*)">/g).map((m) => /"(rail-seg[^"]*)"/.exec(m)[1]);
-
-  // orderedWeek is rec-then-extra, and slots 0-2 are done.
-  assert.deepEqual(segs, [
-    'rail-seg done',
-    'rail-seg done',
-    'rail-seg done',
-    'rail-seg now',
-    'rail-seg extra',
-    'rail-seg extra',
-    'rail-seg extra',
-  ]);
+  // Slots 0-2 (n=1-3) are the done rec slots.
+  for (const slotIndex of [0, 1, 2]) {
+    const card = cardFor(html, slotIndex);
+    assert.ok(card.className.split(' ').includes('done'), `slot ${slotIndex}: ${card.className}`);
+    assert.ok(card.inner.includes('&#10003;'), `slot ${slotIndex} should show a check`);
+  }
 });
 
-test('renderHome: with a session live, the rail marks the live slot as now', () => {
-  const html = renderHome(buildState({ live: { slotIndex: 5 } }));
-  const rail = /<div class="week-rail" aria-hidden="true">([\s\S]*?)<\/div>/.exec(html)[1];
-  const segs = rail.match(/<span class="(rail-seg[^"]*)">/g).map((m) => /"(rail-seg[^"]*)"/.exec(m)[1]);
-  assert.equal(segs[5], 'rail-seg now', `slot 5 is live: ${segs.join(' | ')}`);
-  assert.equal(segs.filter((c) => c.includes('now')).length, 1, 'exactly one "now"');
+test('renderHome: undone extra cards carry an EXTRA tag', () => {
+  const html = renderHome(buildState());
+  // Slots 4-6 are the undone extra slots.
+  for (const slotIndex of [4, 5, 6]) {
+    const card = cardFor(html, slotIndex);
+    assert.ok(card.inner.includes('EXTRA'), `slot ${slotIndex} should carry EXTRA: ${card.inner}`);
+  }
+});
+
+test('renderHome: with a live session, the live card resumes and every other card is locked', () => {
+  const html = renderHome(buildState({ live: { slotIndex: 3 } }));
+
+  const liveCard = cardFor(html, 3);
+  assert.ok(liveCard.className.split(' ').includes('live'), `slot 3: ${liveCard.className}`);
+  assert.ok(liveCard.inner.includes('Resume'));
+  assert.ok(!liveCard.attrs.includes('aria-disabled'));
+
+  for (const slotIndex of [0, 1, 2, 4, 5, 6]) {
+    const card = cardFor(html, slotIndex);
+    assert.ok(card.className.split(' ').includes('locked'), `slot ${slotIndex}: ${card.className}`);
+    assert.ok(card.attrs.includes('aria-disabled="true"'), `slot ${slotIndex} should be aria-disabled`);
+    assert.ok(card.inner.includes('In another workout'), `slot ${slotIndex} should say why it is locked`);
+  }
 });
 
 test('renderHome: Start is the only accent mark on Home (finding 12)', () => {
   const html = renderHome(buildState());
-  // The row's "next" rule and the rail's "now" segment are both neutral;
-  // only .btn-primary carries --accent, and there is exactly one.
+  // The card's "next" rule is neutral (`--text` + `--border-strong`); only
+  // .btn-primary carries --accent, and there is exactly one.
   assert.equal((html.match(/class="btn-primary start-btn"/g) || []).length, 1);
-  assert.ok(!html.includes('wk-card next'));
+  assert.ok(!html.includes('wk-card next accent'));
+});
+
+test('renderHome: exactly one btn-primary on Home', () => {
+  const html = renderHome(buildState());
+  assert.equal((html.match(/btn-primary/g) || []).length, 1);
+});
+
+test('renderHome: no week-rail in the output', () => {
+  const html = renderHome(buildState());
+  assert.ok(!html.includes('week-rail'));
+  assert.ok(!html.includes('rail-seg'));
 });
 
 // ---------------------------------------------------------------------------
-// Finding 1 (P0): with a session live, a list-row tap called startSession,
-// which returns the state unchanged, and then navigated to `session` anyway
-// -- so tapping workout 6 opened workout 4's session with no message. The
-// week strip blocked the same tap; the list did not.
+// Finding 1 (P0, kept): with a session live, a list-row tap used to call
+// startSession, which returns the state unchanged, then navigated to
+// `session` anyway -- so tapping workout 6 opened workout 4's session with
+// no message. Now the list has no taps at all -- the strip above is the
+// only picker, and it is the one that enforces the lock (tested above).
 // ---------------------------------------------------------------------------
 
-function rowsFrom(html) {
-  const listStart = html.indexOf('week-list');
-  assert.notEqual(listStart, -1);
-  return html.slice(listStart).match(/<(?:button|div)[^>]*class="row[^"]*"[^>]*>[\s\S]*?<\/(?:button|div)>/g) || [];
-}
-
-function rowForSlot(html, slotIndex) {
-  const rows = rowsFrom(html).filter((row) => row.includes(`data-slot="${slotIndex}"`));
-  assert.equal(rows.length, 1, `expected exactly one list row for slot ${slotIndex}`);
-  return rows[0];
-}
-
-test('renderHome: with a live session, every other openable row is locked and aria-disabled', () => {
+test('renderHome: list rows are status-only -- no data-slot, and none is a <button>', () => {
   const html = renderHome(buildState({ live: { slotIndex: 3 } }));
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
 
-  // Slot 3 is live: its row keeps the primary, now reading Resume.
-  const liveRow = rowForSlot(html, 3);
-  assert.ok(/class="row next"/.test(liveRow), `the live row stays the active one: ${liveRow}`);
-  assert.ok(liveRow.includes('Resume'));
-  assert.ok(!liveRow.includes('aria-disabled'));
-
-  // Slots 4-6 are the undone extra slots: openable normally, locked now.
-  for (const slotIndex of [4, 5, 6]) {
-    const row = rowForSlot(html, slotIndex);
-    assert.ok(/class="row locked"/.test(row), `slot ${slotIndex} should be locked: ${row}`);
-    assert.ok(row.includes('aria-disabled="true"'), `slot ${slotIndex} should be aria-disabled`);
-    assert.ok(row.includes('In another workout'), `slot ${slotIndex} should say why it is locked`);
+  const rowOpenTags = listHtml.match(/<div class="row[^"]*">/g) || [];
+  assert.equal(rowOpenTags.length, 7, `expected seven row divs, found ${rowOpenTags.length}`);
+  for (const tag of rowOpenTags) {
+    assert.ok(!tag.includes('data-slot'), `a row div should carry no data-slot: ${tag}`);
   }
+  assert.ok(!/<button[^>]*class="row/.test(listHtml), 'no row should be a <button>');
 });
 
-test('renderHome: with no live session, no row is locked', () => {
+test('renderHome: with no live session, the list shows done checks and no lock language', () => {
   const html = renderHome(buildState());
-  assert.ok(!html.includes('aria-disabled'));
-  assert.ok(!html.includes('In another workout'));
-  for (const slotIndex of [4, 5, 6]) {
-    assert.ok(/class="row"/.test(rowForSlot(html, slotIndex)));
-  }
-});
-
-test('renderHome: every row with an action is a button, and done rows are not', () => {
-  const html = renderHome(buildState());
-  for (const row of rowsFrom(html)) {
-    const hasAction = row.includes('data-slot="');
-    assert.equal(
-      row.startsWith('<button'),
-      hasAction,
-      `a row is a button exactly when it has an action: ${row.slice(0, 120)}`
-    );
-  }
-  // Slots 0-2 are done: no action, so no control.
-  const list = html.slice(html.indexOf('week-list'));
-  for (const slotIndex of [0, 1, 2]) {
-    assert.ok(!list.includes(`data-slot="${slotIndex}"`), `done slot ${slotIndex} should have no action`);
-  }
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+  assert.ok(!listHtml.includes('aria-disabled'));
+  assert.ok(!listHtml.includes('In another workout'));
+  assert.ok(!listHtml.includes('in progress'));
 });
 
 test('slotTapAction: with a session live, a tap on any other slot is refused', () => {

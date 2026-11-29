@@ -175,10 +175,18 @@ counts, and vibrate 200ms at zero.
 
 ### One picker per screen
 
-Home asks "which workout" **once**. The seven rows are the picker; the
-seven-segment `week-rail` above them is the glance (done / now / recommended /
-extra) and takes no taps. Two full pickers for one question is the mistake this
-replaced.
+Home asks "which workout" **once**. The `week-strip` under the "This week"
+headline is that picker: seven snap-scrolling cards, in `orderedWeek` order,
+so Henry can jump to any of the seven, not only the recommended one. `next`
+reads `--text` on the number plus a `--border-strong` edge, never an accent
+border (finding 12); a card locked behind a live session elsewhere is
+`--ground`/`--border`/`--muted` and says `In another workout` (finding 14).
+The `week-list` below it is status-only — number, stacked groups, a done
+check or an `in progress` note — with no tap target of its own; the one
+exception is the next-up (or live) row, which still carries the full-width
+`Start`/`Resume` primary, Home's one accent. Two full pickers for one
+question was the earlier mistake; stating the same seven workouts twice
+without a second picker is this one's fix.
 
 ## Elevation & Depth
 
