@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "stamp": "node scripts/stamp-sw.mjs",
+    "pretest": "node scripts/stamp-sw.mjs",
     "test": "node --test"
   }
 }

@@ -9,6 +9,7 @@ import { renderEditWeek, bindEditWeek } from './editweek.js';
 import { renderHistory, bindHistory } from './history.js';
 import { offAll } from './dom.js';
 import { acquire, release } from './wakelock.js';
+import { warmUrls } from '../warm.js';
 
 // ---------------------------------------------------------------------------
 // Screen registry. `nav.go` of any other name falls back to `home`
@@ -119,6 +120,40 @@ function boot() {
 
   const nav = createNav(store, root);
   nav.go(state.live ? 'session' : 'home');
+
+  // ---------------------------------------------------------------------
+  // Service worker: register after the first render so it never delays
+  // paint. Gated to https or localhost -- service workers refuse to
+  // register on plain http anywhere else, and this keeps the guard
+  // explicit rather than relying on that refusal.
+  // ---------------------------------------------------------------------
+  if (
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost')
+  ) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+    navigator.serviceWorker.ready.then((registration) => {
+      const urls = warmUrls(store.get());
+      if (registration.active) {
+        registration.active.postMessage({ type: 'warm', urls });
+      }
+
+      // Headless/manual check only: writes a marker into the DOM once the
+      // service worker is ready, so a `--dump-dom` run can confirm
+      // registration without a real browser. Gated to localhost plus an
+      // explicit query param so it never runs against a real deployment.
+      if (
+        location.hostname === 'localhost' &&
+        new URLSearchParams(location.search).get('swcheck') === '1'
+      ) {
+        const marker = document.createElement('div');
+        marker.id = 'swcheck';
+        marker.textContent = 'sw:ready';
+        document.body.appendChild(marker);
+      }
+    });
+  }
 }
 
 // Guard all DOM access so importing this module in Node (e.g. from a test
