@@ -8,19 +8,47 @@
 }
 
 :root {
-  --ground: #0E1217;
-  --surface: #161C24;
+  /* Surfaces: a three-step near-black ladder. Depth is tone plus a
+     hairline -- there is no shadow vocabulary. */
+  --ground: #11161C;
+  --surface: #1B222B;
+  --surface-2: #242C37;
+
+  /* Borders. --border is decorative only (a seam between two surfaces).
+     --border-strong is the *only* visual boundary of an outline control,
+     so it carries 3:1 against both surfaces (SC 1.4.11). */
+  --border: #2E3742;
+  --border-strong: #626C7A;
+
   --text: #F2EFE9;
-  --muted: #8B95A3;
-  --accent: #E8333C;
-  --done: #3DBE7A;
-  --rest: #F2B33D;
+  --muted: #9AA5B4;
+
+  /* The one red, split in two. --accent fills and strokes, never a word:
+     at 3.4-3.9:1 it clears the non-text bar and fails text. Every
+     accent-coloured *word* uses --accent-soft (7-8:1). --text-on-accent
+     is the single label colour on any accent fill. */
+  --accent: #C9454E;
+  --accent-soft: #F0938E;
+  --accent-wash: #3A2831;
+  --text-on-accent: #FFFFFF;
+
+  /* Signals. Each ships with the 22% fill its own label sits on. */
+  --done: #5CBE92;
+  --done-wash: rgba(92, 190, 146, 0.22);
+  --rest: #E0B264;
+  --rest-wash: rgba(224, 178, 100, 0.22);
+
+  /* Plates over a figure, and the sheet's backdrop. */
+  --plate: rgba(17, 22, 28, 0.78);
+  --scrim: rgba(17, 22, 28, 0.55);
+  --backdrop: rgba(0, 0, 0, 0.55);
 
   --fs-12: 12px;
   --fs-14: 14px;
   --fs-17: 17px;
   --fs-22: 22px;
   --fs-34: 34px;
+  --fs-44: 44px;
   --fs-56: 56px;
 
   --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;

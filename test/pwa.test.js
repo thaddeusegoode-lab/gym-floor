@@ -22,8 +22,8 @@ test('manifest.webmanifest parses with the required fields', () => {
   assert.equal(manifest.scope, './');
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.orientation, 'portrait');
-  assert.equal(manifest.background_color, '#0E1217');
-  assert.equal(manifest.theme_color, '#0E1217');
+  assert.equal(manifest.background_color, '#11161C');
+  assert.equal(manifest.theme_color, '#11161C');
   assert.equal(manifest.icons.length, 2);
 });
 
