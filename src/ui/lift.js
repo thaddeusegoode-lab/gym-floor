@@ -244,13 +244,19 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
     stepper && stepper.cardIndex === cardIndex && stepper.rowIndex === rowIndex
   );
 
+  if (stepperOpen) classes.push('stepper-open');
+
   const rowMs = remaining(row.restEndsAt, now);
 
+  // F3: the stepper is a child of the row it adjusts, not a sibling below
+  // it. As a `flex: 0 0 100%` item it wraps onto a second line inside the
+  // row's own box, directly under the chip that opened it.
   return h`<div class="${raw(classes.join(' '))}" data-row="${rowIndex}">
     <span class="set-label">${label}</span>
     <button type="button" class="chip" data-nudge="${rowIndex}">${chipText(row)}</button>
     <button type="button" class="${raw(checkClasses)}" data-check="${rowIndex}" aria-pressed="${row.checked ? 'true' : 'false'}" aria-label="${label} — ${chipText(row)}">${row.checked ? '✓' : ''}</button>
-  </div>${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}${raw(rowMs > 0 ? restHtml(rowMs, rowIndex) : '')}`;
+    ${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}
+  </div>${raw(rowMs > 0 ? restHtml(rowMs, rowIndex) : '')}`;
 }
 
 /**
@@ -284,8 +290,10 @@ export function renderLiftCard(state, card, { now }) {
     ${raw(pctSection)}
     ${raw(howto)}
     <div class="sets-area">${raw(rowsHtml)}</div>
-    <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
-    <button type="button" class="link-block" data-skip>Skip exercise</button>
+    <div class="card-primary">
+      <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
+      <button type="button" class="link-block" data-skip>Skip exercise</button>
+    </div>
   </div>`;
 }
 
@@ -348,6 +356,32 @@ export function skipAction(state, now) {
 }
 
 /**
+ * Scrolls the row whose stepper has just opened into view, by the smallest
+ * amount that works (`block: 'nearest'`, which respects the row's
+ * `scroll-margin-bottom` and so clears the sticky primary band).
+ *
+ * F3: the stepper used to render ~100px below the fold on a 812px screen
+ * with the page not moving, so tapping a chip looked like nothing had
+ * happened. Returns whether a row was found to scroll -- closing the
+ * stepper scrolls nothing.
+ *
+ * @param {Element} root
+ * @param {number} rowIndex
+ * @returns {boolean}
+ */
+export function revealStepperRow(root, rowIndex) {
+  const row =
+    root && root.querySelector
+      ? root.querySelector(`.row.stepper-open[data-row="${rowIndex}"]`)
+      : null;
+  if (!row || typeof row.scrollIntoView !== 'function') {
+    return false;
+  }
+  row.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
+/**
  * Wires up a rendered lift/superset/core card: check toggling, the weight/
  * reps stepper, Done set / Next exercise / Skip exercise, Adjust, the
  * figure pause toggle, and the rest-bar tick/vibrate/visibility-resume
@@ -371,6 +405,10 @@ export function bindLiftCard(root, store, nav) {
       const isOpen = stepper && stepper.cardIndex === cardIndex && stepper.rowIndex === rowIndex;
       return { ...s, ui: { ...(s.ui || {}), stepper: isOpen ? null : { cardIndex, rowIndex } } };
     });
+    // `store.set` notifies synchronously, so the row above has already been
+    // re-rendered: this reads the fresh one out of `root` (the element
+    // itself survives the innerHTML swap) rather than the stale `el`.
+    revealStepperRow(root, rowIndex);
   });
 
   on(root, '[data-step]', 'click', (evt, el) => {

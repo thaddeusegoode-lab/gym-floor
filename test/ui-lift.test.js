@@ -10,6 +10,7 @@ import {
   primaryAction,
   skipAction,
   patchRest,
+  revealStepperRow,
 } from '../src/ui/lift.js';
 
 // Slot 3 is the "chest-triceps" pairing: 3 lift cards (bench, incline,
@@ -377,4 +378,64 @@ test('renderLiftCard: the rest bar is a named timer that does not announce every
   assert.ok(html.includes('role="timer"'));
   assert.ok(html.includes('aria-label="Rest"'));
   assert.ok(html.includes('aria-live="off"'), 'a per-second countdown must not be a live region');
+});
+
+// ---------------------------------------------------------------------------
+// F1 (P0): the card's one primary was at the bottom of the *document*, not
+// the screen -- a ~260px scroll on arrival at every card. It is a sticky
+// band now, and the stepper (F3) opens inside the row it belongs to rather
+// than ~100px below the fold.
+// ---------------------------------------------------------------------------
+
+// The slice of `html` from a row's `data-row` attribute to the first `</div>`
+// that follows -- i.e. the row's own box, since the stepper is its only
+// element child that closes a div.
+function rowBox(html, rowIndex) {
+  const attr = html.indexOf(`data-row="${rowIndex}"`);
+  assert.notEqual(attr, -1, `expected a row ${rowIndex}`);
+  const start = html.lastIndexOf('<div', attr);
+  return html.slice(start, html.indexOf('</div>', attr));
+}
+
+test('renderLiftCard: the primary and Skip exercise sit in one sticky band', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
+
+  assert.match(
+    html,
+    /<div class="card-primary">\s*<button[^>]*data-primary>[^<]*<\/button>\s*<button[^>]*data-skip>Skip exercise<\/button>\s*<\/div>/,
+    'the primary and its quiet skip link belong to one band'
+  );
+  assert.equal((html.match(/class="card-primary"/g) || []).length, 1, 'one band per card');
+});
+
+test('renderLiftCard: an open stepper renders inside the row it belongs to', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 1 } } };
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
+
+  assert.ok(
+    rowBox(html, 1).includes('class="stepper"'),
+    'the stepper opens within the row box, not as a sibling below it'
+  );
+  assert.ok(rowBox(html, 1).includes('stepper-open'), 'the row says its stepper is open');
+  assert.ok(!rowBox(html, 0).includes('class="stepper"'), 'only the tapped row opens one');
+});
+
+test('revealStepperRow: scrolls the row whose stepper just opened into view', () => {
+  const calls = [];
+  const row = { scrollIntoView: (opts) => calls.push(opts) };
+  const root = {
+    querySelector: (sel) =>
+      sel === '.row.stepper-open[data-row="2"]' ? row : null,
+  };
+
+  assert.equal(revealStepperRow(root, 2), true);
+  assert.deepEqual(calls, [{ block: 'nearest' }], 'the nearest scroll, never a page jump');
+
+  // Closing the stepper (no open row in the DOM) scrolls nothing.
+  assert.equal(revealStepperRow(root, 3), false);
+  assert.equal(calls.length, 1);
 });

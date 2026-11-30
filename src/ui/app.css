@@ -620,6 +620,36 @@ button.ew-open {
   cursor: pointer;
 }
 
+/* ---------- The sticky primary band (F1, F12 -- 2026-11-29 audit) ----------
+   DESIGN promises "one primary button, 64px, at the bottom,
+   thumb-reachable". It was at the bottom of the *document*: on a 375x812
+   screen `Done set` landed at y 1007 on a plain lift card and y 1237 on
+   the superset, so arriving at a card cost a ~260px scroll before the one
+   button existed. As the last flow child of its card it is a sticky band
+   instead -- always on screen, and still the bottom of the card once the
+   card is scrolled through, so nothing is permanently covered. It carries
+   the ground, not a surface, so it reads as the page's own floor rather
+   than a second card. */
+
+.card-primary {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin: 10px -18px 0;
+  padding: 10px 18px calc(10px + env(safe-area-inset-bottom));
+  background: var(--ground);
+  border-top: 1px solid var(--border);
+}
+
+/* On a tabbed screen (Redo setup -- F12) the band would land under the
+   fixed 56px tab bar, which is exactly where `Next` used to sit: ~95%
+   covered until you scrolled. The tab bar already owns the safe area
+   below it, so the band drops its own. */
+#app.has-tabs .card-primary {
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  padding-bottom: 10px;
+}
+
 /* ---------- Lift / superset / core card (Task 10) ---------- */
 
 .lift-card {
@@ -828,17 +858,26 @@ button.ew-open {
 
 .lift-card .sets-area {
   margin-top: 4px;
+  /* The sticky band below reaches its resting place here, so the last set
+     row can always be scrolled clear of it. */
+  padding-bottom: 8px;
 }
 
 .lift-card .row {
   display: flex;
   align-items: center;
+  /* F3: the stepper is a child of the row now, and wraps onto a second
+     line inside it. */
+  flex-wrap: wrap;
   gap: 10px;
   padding: 12px 10px;
   margin-bottom: 8px;
   background: var(--surface);
   border-radius: 10px;
   border-left: 3px solid transparent;
+  /* ...and the nearest-block scrollIntoView that opens it has to leave
+     the sticky primary band -- 64px button, 44px link, padding -- clear. */
+  scroll-margin-bottom: 150px;
 }
 
 .lift-card .row.active {
@@ -925,8 +964,9 @@ button.ew-open {
 
 .lift-card .stepper {
   display: flex;
+  flex: 0 0 100%;
   gap: 8px;
-  margin: -2px 0 8px;
+  margin: 2px 0 0;
 }
 
 .lift-card .step {

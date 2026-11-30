@@ -126,10 +126,12 @@ export function renderCardio(state, card, { now }) {
     <div class="clock-well"><span class="clock-label">Remaining</span><div class="cardio-clock">${format(remainingMs)}</div></div>
     <div class="card-last">${lastCardioLine(state)}</div>
     <div class="machine-chips">${raw(chipsHtml(card))}</div>
-    <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
-    ${raw(doneHtml)}
-    <button type="button" class="link-block" data-skip>Skip exercise</button>
     ${raw(thenCoreHtml(state))}
+    <div class="card-primary">
+      <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
+      ${raw(doneHtml)}
+      <button type="button" class="link-block" data-skip>Skip exercise</button>
+    </div>
   </div>`;
 }
 

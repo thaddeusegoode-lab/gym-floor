@@ -433,3 +433,21 @@ test('renderSession: the Done screen carries no Finish workout link -- it is alr
   const html = renderSession(withCardIndex(base, activeLive(base).cards.length), {});
   assert.ok(!html.includes('Finish workout'));
 });
+
+// ---------------------------------------------------------------------------
+// F1 (P0): the cardio card's controls ride the same sticky band as a lift
+// card's, so the primary is on screen on arrival.
+// ---------------------------------------------------------------------------
+
+test('renderSession: the cardio card keeps its controls in one sticky band', () => {
+  const now = Date.now();
+  const html = renderSession(withCardIndex(buildState(now), 4), {});
+
+  const start = html.indexOf('class="card-primary"');
+  assert.notEqual(start, -1, 'the cardio card needs the sticky band');
+  const band = html.slice(start, html.indexOf('</div>', html.lastIndexOf('data-skip')));
+  assert.ok(band.includes('data-primary'), 'Start/Pause lives in the band');
+  assert.ok(band.includes('data-done'), 'so does Done');
+  assert.ok(band.includes('data-skip'), 'and the quiet skip link');
+  assert.equal((html.match(/class="card-primary"/g) || []).length, 1);
+});

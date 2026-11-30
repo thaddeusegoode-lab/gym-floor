@@ -371,3 +371,20 @@ test('nudgeAction: with no live session it is just a max change', () => {
   assert.equal(activeLive(next), null);
   assert.equal(next.maxes['barbell-bench-press'].max, 205 - LIFTS['barbell-bench-press'].step);
 });
+
+// ---------------------------------------------------------------------------
+// F12 (P1): Redo setup's `Next` arrived ~95% covered by the fixed tab bar.
+// It rides the same sticky band as a session card's primary, which
+// `#app.has-tabs .card-primary` lifts above the tabs.
+// ---------------------------------------------------------------------------
+
+test('renderMaxes: redo setup keeps Next and the estimate link in a sticky band', () => {
+  const state = { ...buildState(), ui: { maxes: { sheet: null, setup: 0, mode: 'one', value: 205, reps: 5, weight: 180 } } };
+  const html = renderMaxes(state);
+
+  assert.match(
+    html,
+    /<div class="card-primary">\s*<button[^>]*data-next>Next<\/button>\s*<button[^>]*data-skip-est>[^<]*<\/button>\s*<\/div>/,
+    'Next and the quiet estimate link belong to one band'
+  );
+});

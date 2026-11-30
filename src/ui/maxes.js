@@ -255,8 +255,10 @@ function renderSetup(state, maxesUi) {
       <div class="figure-wrap">${raw(figureImgHtml(lift.figure, lift.name))}</div>
       ${raw(controlsHtml(maxesUi.mode, maxesUi.value, maxesUi.reps, maxesUi.weight, step))}
       <div class="max-preview">${preview}</div>
-      <button type="button" class="btn-primary" data-next>Next</button>
-      <button type="button" class="link-block" data-skip-est>Skip, estimate for me</button>
+      <div class="card-primary">
+        <button type="button" class="btn-primary" data-next>Next</button>
+        <button type="button" class="link-block" data-skip-est>Skip, estimate for me</button>
+      </div>
     </div>
   </div>`;
 }

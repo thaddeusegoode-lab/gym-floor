@@ -39,3 +39,41 @@ test('app.css: has-tabs padding includes safe area and calc', () => {
     'has-tabs rule must contain calc(56px + env(safe-area-inset-bottom))'
   );
 });
+
+// ---------------------------------------------------------------------------
+// F1 / F12 (2026-11-29 audit): the one primary of a session screen rides
+// the bottom of the viewport instead of the bottom of the document, and on
+// a tabbed screen (Redo setup) it sits above the fixed tab bar.
+// ---------------------------------------------------------------------------
+
+function appCss() {
+  const appCssPath = path.join(import.meta.url, '../../src/ui/app.css');
+  return fs.readFileSync(new URL(appCssPath, import.meta.url), 'utf-8');
+}
+
+function rule(css, selector) {
+  const match = css.match(new RegExp(`${selector.replace(/[.#]/g, '\\$&')}\\s*\\{([^}]+)\\}`));
+  assert.ok(match, `${selector} rule should exist in app.css`);
+  return match[1];
+}
+
+test('app.css: .card-primary is a sticky ground band with a hairline and the safe area', () => {
+  const block = rule(appCss(), '.card-primary');
+  assert.match(block, /position: sticky/);
+  assert.match(block, /bottom: 0/);
+  assert.match(block, /background: var\(--ground\)/);
+  assert.match(block, /border-top: 1px solid var\(--border\)/);
+  assert.match(block, /env\(safe-area-inset-bottom\)/);
+});
+
+test('app.css: on a tabbed screen the sticky band clears the tab bar', () => {
+  const block = rule(appCss(), '#app.has-tabs .card-primary');
+  assert.match(block, /bottom: calc\(56px \+ env\(safe-area-inset-bottom\)\)/);
+});
+
+test('app.css: a set row wraps its stepper inside its own box and keeps clear of the band', () => {
+  const css = appCss();
+  assert.match(rule(css, '.lift-card .row'), /flex-wrap: wrap/);
+  assert.match(rule(css, '.lift-card .row'), /scroll-margin-bottom/);
+  assert.match(rule(css, '.lift-card .stepper'), /flex: 0 0 100%/);
+});
