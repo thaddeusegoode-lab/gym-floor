@@ -527,6 +527,45 @@ test('renderSession: the cardio card keeps its controls in one sticky band', () 
 });
 
 // ---------------------------------------------------------------------------
+// Restart exercise / Restart cardio / Restart workout (1.4.0)
+// ---------------------------------------------------------------------------
+
+test('renderSession: the cardio card shows the quiet "Restart cardio" two-tap, next to Skip exercise', () => {
+  const now = Date.now();
+  const html = renderSession(withCardIndex(buildState(now), 4), {});
+  assert.match(html, /class="two-tap" data-twotap="restart-exercise">Restart cardio</);
+});
+
+test('renderSession: armed shows the confirm label on Restart cardio', () => {
+  const now = Date.now();
+  let state = withCardIndex(buildState(now), 4);
+  state = { ...state, ui: { twotap: { id: 'restart-exercise', at: now } } };
+  const html = renderSession(state, {});
+  assert.match(html, /class="two-tap armed" data-twotap="restart-exercise">Tap again to restart</);
+});
+
+test('renderSession: shows the small muted danger-tone "Restart workout" under the exercise strip', () => {
+  const now = Date.now();
+  const html = renderSession(buildState(now), {});
+  const stripEnd = html.indexOf('</div>', html.indexOf('class="ex-strip"'));
+  const restartIdx = html.indexOf('data-twotap="restart-workout"');
+  assert.notEqual(restartIdx, -1, 'expected a Restart workout control');
+  assert.ok(restartIdx > stripEnd, 'it sits under the strip, not inside it');
+  assert.match(html, /class="two-tap danger" data-twotap="restart-workout">Restart workout</);
+});
+
+test('renderSession: armed shows the confirm label on Restart workout', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { twotap: { id: 'restart-workout', at: now } } };
+  const html = renderSession(state, {});
+  assert.match(
+    html,
+    /class="two-tap armed danger" data-twotap="restart-workout">Tap again to restart the workout</
+  );
+});
+
+// ---------------------------------------------------------------------------
 // F5 (P1): once >= 5 min was banked, `Done` un-hid directly under
 // `Start`/`Pause` -- two `.btn-primary` slabs, both #C9454E, both 64px
 // full width, 10px apart, nothing saying which was next. The One Voice

@@ -99,6 +99,25 @@ test('renderMaxes: a nudge/− + controls exist per row', () => {
   assert.ok(html.includes('data-nudge="barbell-bench-press" data-dir="1"'));
 });
 
+// ---------------------------------------------------------------------------
+// Reset to starting weights (1.4.0)
+// ---------------------------------------------------------------------------
+
+test('renderMaxes: shows the danger-tone "Reset to starting weights" two-tap at the bottom of the list', () => {
+  const html = renderMaxes(buildState(), {});
+  assert.match(html, /class="two-tap danger" data-twotap="reset-maxes">Reset to starting weights</);
+});
+
+test('renderMaxes: armed shows the confirm label', () => {
+  let state = buildState();
+  state = { ...state, ui: { twotap: { id: 'reset-maxes', at: Date.now() } } };
+  const html = renderMaxes(state, {});
+  assert.match(
+    html,
+    /class="two-tap armed danger" data-twotap="reset-maxes">Tap again to clear every max</
+  );
+});
+
 test('renderMaxes: shows "+10 earned" when adjusts[slug] === 10', () => {
   let state = buildState();
   state = { ...state, adjusts: { ...state.adjusts, 'dumbbell-row': 10 } };

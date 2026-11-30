@@ -280,6 +280,32 @@ textarea:focus-visible,
   margin-top: 4px;
 }
 
+/* ---------- Two-tap confirm control (1.4.0) ----------
+   Shared by every reset/restart action on Home, Edit week, Maxes, Session
+   and History: no confirm dialog, no toast -- a first tap relabels the
+   control to say what a second tap within 4s will do (src/ui/confirm.js),
+   and anything else disarms it. Quiet text by default, one borderless
+   44px-min `<button>`; `.danger` borrows --accent-soft, the app's one
+   accent-coloured-*word* token, and never a fill -- the screen's own
+   primary stays the only accent block (DESIGN's Two-Token Red). */
+.two-tap {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  text-decoration: underline;
+  text-align: center;
+  cursor: pointer;
+}
+
+.two-tap.danger {
+  color: var(--accent-soft);
+}
+
 /* ---------- Home ---------- */
 
 .screen-home {
@@ -563,6 +589,10 @@ button.ew-open {
   justify-content: center;
 }
 
+.screen-home .two-tap {
+  margin-top: 14px;
+}
+
 .week-foot {
   margin-top: 10px;
   font-size: var(--fs-14);
@@ -592,6 +622,20 @@ button.ew-open {
 
 .ex-strip::-webkit-scrollbar {
   display: none;
+}
+
+/* 1.4.0: Restart workout, small and muted, directly under the strip --
+   on the card's own 480 column so it lines up with the card below it,
+   not the strip's full-bleed one. */
+.restart-workout-row {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 18px;
+}
+
+.restart-workout-row .two-tap {
+  font-size: var(--fs-12);
 }
 
 .ex-card {
@@ -713,6 +757,26 @@ button.ew-open {
 #app.has-tabs .card-primary {
   bottom: calc(56px + env(safe-area-inset-bottom));
   padding-bottom: 10px;
+}
+
+/* ---------- Quiet-links row (1.4.0) ----------
+   Skip exercise and Restart exercise/cardio ride one line in the sticky
+   band -- two quiet links joined by a middle dot -- so the control that
+   needed adding never grows the band past the height it already had.
+   Width/margin overrides for the individual links live next to each
+   card's own `.link-block` rule below, at higher specificity, so they win
+   over that rule's `width: 100%`. */
+.quiet-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.quiet-links .dot {
+  color: var(--muted);
+  font-size: var(--fs-14);
 }
 
 /* ---------- Lift / superset / core card (Task 10) ---------- */
@@ -1101,6 +1165,16 @@ button.ew-open {
   margin-top: 6px;
 }
 
+/* 1.4.0: Skip exercise shares its line with Restart exercise inside
+   `.quiet-links` now -- this wins over the block variant above on
+   specificity, not source order. */
+.lift-card .quiet-links .link-block,
+.lift-card .quiet-links .two-tap {
+  width: auto;
+  min-height: 44px;
+  margin-top: 0;
+}
+
 /* Inline variant: "Adjust", sitting mid-line after "· " in the percent
    line. F8: it measured 37x29 at 12px -- the only in-session route to a
    wrong max, and the app's one target under the 44px floor PRODUCT.md and
@@ -1232,6 +1306,15 @@ button.ew-open {
   margin-top: 6px;
 }
 
+/* 1.4.0: Skip exercise shares its line with Restart cardio inside
+   `.quiet-links` now -- see the matching lift-card rule above. */
+.cardio-card .quiet-links .link-block,
+.cardio-card .quiet-links .two-tap {
+  width: auto;
+  min-height: 44px;
+  margin-top: 0;
+}
+
 .cardio-card .then-core {
   margin-top: 22px;
   font-size: var(--fs-12);
@@ -1326,6 +1409,10 @@ button.ew-open {
 .screen-maxes .sub-line {
   font-size: var(--fs-14);
   margin: -6px 0 16px;
+}
+
+.screen-maxes > .two-tap {
+  margin-top: 18px;
 }
 
 .quiet-btn {
@@ -1840,6 +1927,10 @@ button.ew-open {
   margin: -6px 0 16px;
 }
 
+.screen-editweek > .two-tap {
+  margin-top: 16px;
+}
+
 .ew-row {
   display: flex;
   align-items: center;
@@ -2007,6 +2098,13 @@ button.ew-open {
 /* F28: the one-line confirmation the anchor-download branch owed. */
 .hist-note {
   margin-top: 10px;
+  font-size: var(--fs-14);
+}
+
+/* 1.4.0: the muted line above Clear history, at the very bottom of the
+   screen -- a reminder the control itself does not repeat. */
+.hist-reset-note {
+  margin-top: 20px;
   font-size: var(--fs-14);
 }
 

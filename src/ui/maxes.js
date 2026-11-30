@@ -11,6 +11,8 @@ import { recomputeRows } from '../session.js';
 import { renderSheet, bindSheet } from './sheet.js';
 import { figureImgHtml } from './figure.js';
 import { reseedSetupForSave } from '../setup.js';
+import { renderTwoTap, isArmed, bindTwoTap } from './confirm.js';
+import { resetMaxes } from '../reset.js';
 
 // ---------------------------------------------------------------------------
 // liftsInWeek: unique lift slugs across the seven slots' pairings, in
@@ -200,12 +202,21 @@ function renderList(state) {
     })
     .join('');
 
+  const resetHtml = renderTwoTap({
+    id: 'reset-maxes',
+    label: 'Reset to starting weights',
+    confirmLabel: 'Tap again to clear every max',
+    armed: isArmed(state, 'reset-maxes'),
+    tone: 'danger',
+  });
+
   return h`<div class="screen-maxes">
     <h1 class="home-head">Your maxes</h1>
     <div class="sub-line muted">Every weight in the app is a percentage of these. Change any one, any time.</div>
     <button type="button" class="quiet-btn" data-starting-weights>Starting weights</button>
     <button type="button" class="quiet-btn" data-setup>Fine-tune one by one</button>
     <div class="maxes-list">${raw(groupsHtml)}</div>
+    ${raw(resetHtml)}
   </div>`;
 }
 
@@ -501,5 +512,14 @@ export function bindMaxes(root, store, nav) {
 
   on(root, '[data-back]', 'click', () => {
     store.set((s) => setUiMaxes(s, closedMaxesUi()));
+  });
+
+  // Registered last -- see bindTwoTap's own doc comment.
+  bindTwoTap(root, store, {
+    'reset-maxes': (s) => {
+      const next = resetMaxes(s);
+      nav.go('setup');
+      return next;
+    },
   });
 }

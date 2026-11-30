@@ -22,6 +22,7 @@ import { resolveMax } from '../maxes.js';
 import { PCT } from '../percent.js';
 import { renderFigure, renderHowTo } from './figure.js';
 import { capitalize } from './text.js';
+import { renderTwoTap, isArmed } from './confirm.js';
 
 const REST_MS = 90000;
 
@@ -330,6 +331,12 @@ export function renderLiftCard(state, card, { now }) {
     .map((row, i) => rowHtml(card, row, i, now, state, cardIndex, restingIndex))
     .join('');
   const primaryLabel = primaryLabelFor(card);
+  const restartHtml = renderTwoTap({
+    id: 'restart-exercise',
+    label: 'Restart exercise',
+    confirmLabel: 'Tap again to restart',
+    armed: isArmed(state, 'restart-exercise'),
+  });
 
   return h`<div class="lift-card">
     ${raw(header)}
@@ -340,7 +347,11 @@ export function renderLiftCard(state, card, { now }) {
     <div class="sets-area">${raw(rowsHtml)}</div>
     <div class="card-primary">
       <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
-      <button type="button" class="link-block" data-skip>Skip exercise</button>
+      <div class="quiet-links">
+        <button type="button" class="link-block" data-skip>Skip exercise</button>
+        <span class="dot" aria-hidden="true">&middot;</span>
+        ${raw(restartHtml)}
+      </div>
     </div>
   </div>`;
 }

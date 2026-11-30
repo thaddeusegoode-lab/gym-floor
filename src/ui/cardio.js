@@ -7,6 +7,7 @@ import { CARDIO, CORE } from '../program.js';
 import { pairingFor } from '../week.js';
 import { format } from '../timer.js';
 import { capitalize } from './text.js';
+import { renderTwoTap, isArmed } from './confirm.js';
 import {
   activeLive,
   setCardioMachine,
@@ -141,6 +142,13 @@ export function renderCardio(state, card, { now }) {
   const timerClass = earned ? 'btn-secondary' : 'btn-primary';
   const timerHidden = cardioDone ? ' hidden' : '';
 
+  const restartHtml = renderTwoTap({
+    id: 'restart-exercise',
+    label: 'Restart cardio',
+    confirmLabel: 'Tap again to restart',
+    armed: isArmed(state, 'restart-exercise'),
+  });
+
   // Same shape as every other card in the session: 34px name, tag line,
   // a 1:1 well, the last-time line, then the controls. A treadmill has no
   // mannequin, so the well carries the clock -- which is the card's body
@@ -157,7 +165,11 @@ export function renderCardio(state, card, { now }) {
     <div class="card-primary">
       <button type="button" class="${raw(timerClass)}" data-primary${raw(timerHidden)}>${timerLabel}</button>
       ${raw(doneHtml)}
-      <button type="button" class="link-block" data-skip>Skip exercise</button>
+      <div class="quiet-links">
+        <button type="button" class="link-block" data-skip>Skip exercise</button>
+        <span class="dot" aria-hidden="true">&middot;</span>
+        ${raw(restartHtml)}
+      </div>
     </div>
   </div>`;
 }

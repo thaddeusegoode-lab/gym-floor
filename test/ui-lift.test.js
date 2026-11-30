@@ -410,17 +410,31 @@ function rowBox(html, rowIndex) {
   return html.slice(start, html.indexOf('</div>', attr));
 }
 
-test('renderLiftCard: the primary and Skip exercise sit in one sticky band', () => {
+test('renderLiftCard: the primary, Skip exercise, and Restart exercise sit in one sticky band', () => {
   const now = Date.now();
   const state = buildState(now);
   const html = renderLiftCard(state, activeLive(state).cards[0], { now });
 
+  // 1.4.0: Skip exercise and Restart exercise share one line inside
+  // `.quiet-links`, next to the band's primary button, so the band's
+  // height does not grow with the new control.
   assert.match(
     html,
-    /<div class="card-primary">\s*<button[^>]*data-primary>[^<]*<\/button>\s*<button[^>]*data-skip>Skip exercise<\/button>\s*<\/div>/,
-    'the primary and its quiet skip link belong to one band'
+    /<div class="card-primary">\s*<button[^>]*data-primary>[^<]*<\/button>\s*<div class="quiet-links">\s*<button[^>]*data-skip>Skip exercise<\/button>\s*<span class="dot"[^>]*>[^<]*<\/span>\s*<button[^>]*data-twotap="restart-exercise">Restart exercise<\/button>\s*<\/div>\s*<\/div>/,
+    'the primary and its two quiet links belong to one band'
   );
   assert.equal((html.match(/class="card-primary"/g) || []).length, 1, 'one band per card');
+});
+
+test('renderLiftCard: armed shows the confirm label on Restart exercise', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { twotap: { id: 'restart-exercise', at: now } } };
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
+  assert.match(
+    html,
+    /class="two-tap armed" data-twotap="restart-exercise">Tap again to restart</
+  );
 });
 
 test('renderLiftCard: an open stepper renders inside the row it belongs to', () => {

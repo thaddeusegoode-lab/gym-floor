@@ -13,6 +13,8 @@ import { summaryFromSession } from '../session.js';
 import { formatDuration } from '../timer.js';
 import { capitalize, plural } from './text.js';
 import { serialize, parseImport, maxTrend, exportFilename, exportStrategy } from '../export.js';
+import { renderTwoTap, isArmed, bindTwoTap } from './confirm.js';
+import { clearHistory } from '../reset.js';
 
 // ---------------------------------------------------------------------------
 // historyUi / setUiHistory: transient state lives in state.ui.history, not
@@ -156,6 +158,14 @@ function renderList(state) {
             .join('')
         )}</div>`;
 
+  const clearHtml = renderTwoTap({
+    id: 'clear-history',
+    label: 'Clear history',
+    confirmLabel: 'Tap again to delete every session',
+    armed: isArmed(state, 'clear-history'),
+    tone: 'danger',
+  });
+
   return h`<div class="screen-history">
     <h1 class="home-head">History</h1>
     <div class="hist-list">${raw(bodyHtml)}</div>
@@ -169,6 +179,8 @@ function renderList(state) {
     ${raw(ui.pendingImport ? pendingImportHtml() : '')}
     ${raw(ui.exportText ? exportTextHtml(ui.exportText) : '')}
     ${raw(ui.exportNote ? h`<p class="muted hist-note">${ui.exportNote}</p>` : '')}
+    <p class="muted hist-reset-note">Export first if you want a copy.</p>
+    ${raw(clearHtml)}
   </div>`;
 }
 
@@ -518,5 +530,10 @@ export function bindHistory(root, store, nav) {
     if (text && navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text);
     }
+  });
+
+  // Registered last -- see bindTwoTap's own doc comment.
+  bindTwoTap(root, store, {
+    'clear-history': (s) => clearHistory(s),
   });
 }

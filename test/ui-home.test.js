@@ -626,3 +626,26 @@ test('renderHome: the Done screen\'s "Saved as partial" leads back to a Home tha
   assert.ok(html.includes('wk-partial'), 'Home carries the partial through');
   assert.ok(html.includes('data-slot="4"'), 'and the workout is still reachable');
 });
+
+// ---------------------------------------------------------------------------
+// Reset week (1.4.0)
+// ---------------------------------------------------------------------------
+
+test('renderHome: shows the quiet "Reset week" two-tap once the week has something to reset', () => {
+  const html = renderHome(buildState());
+  assert.match(html, /data-twotap="reset-week">Reset week</);
+});
+
+test('renderHome: armed shows the confirm label', () => {
+  let state = buildState();
+  state = { ...state, ui: { twotap: { id: 'reset-week', at: Date.now() } } };
+  const html = renderHome(state);
+  assert.match(html, /class="two-tap armed" data-twotap="reset-week">Tap again to reset the week</);
+});
+
+test('renderHome: not shown on a week nothing has touched yet (no done slot, nothing in progress)', () => {
+  let state = defaultState();
+  state = ensureWeek(state, new Date(2026, 10, 27));
+  const html = renderHome(state);
+  assert.ok(!html.includes('data-twotap="reset-week"'), 'first run: nothing to reset');
+});

@@ -9,6 +9,8 @@ import { h, raw, on } from './dom.js';
 import { PAIRING_IDS, PAIRINGS } from '../program.js';
 import { orderedWeek, setTier, setPairing } from '../week.js';
 import { renderSheet, bindSheet } from './sheet.js';
+import { renderTwoTap, isArmed, bindTwoTap } from './confirm.js';
+import { resetWeekLayout } from '../reset.js';
 
 // ---------------------------------------------------------------------------
 // editweekUi: transient sheet state lives in state.ui.editweek, not params
@@ -97,6 +99,12 @@ export function renderEditWeek(state, params = {}) {
 
   const recHtml = recRows.map(ewRowHtml).join('');
   const extraHtml = extraRows.map(ewRowHtml).join('');
+  const resetHtml = renderTwoTap({
+    id: 'reset-week-layout',
+    label: 'Reset to default week',
+    confirmLabel: 'Tap again to reset the layout',
+    armed: isArmed(state, 'reset-week-layout'),
+  });
 
   const listHtml = h`<div class="screen-editweek">
     <h1 class="home-head">Edit week</h1>
@@ -107,6 +115,7 @@ export function renderEditWeek(state, params = {}) {
       <div class="label">EXTRA</div>
       ${raw(extraHtml)}
     </div>
+    ${raw(resetHtml)}
   </div>`;
 
   const ui = editweekUi(state);
@@ -163,5 +172,10 @@ export function bindEditWeek(root, store, nav) {
       if (slotIndex === null || slotIndex === undefined) return s;
       return setUiEditweek(setPairing(s, slotIndex, pairingId), { sheet: null });
     });
+  });
+
+  // Registered last -- see bindTwoTap's own doc comment.
+  bindTwoTap(root, store, {
+    'reset-week-layout': (s) => resetWeekLayout(s),
   });
 }

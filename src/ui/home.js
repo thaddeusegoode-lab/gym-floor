@@ -1,6 +1,8 @@
 import { orderedWeek, nextUp, summary } from '../week.js';
 import { activeLive, lastStatusForSlot, startSession } from '../session.js';
+import { resetWeek } from '../reset.js';
 import { h, raw, on } from './dom.js';
+import { renderTwoTap, isArmed, bindTwoTap } from './confirm.js';
 
 // ---------------------------------------------------------------------------
 // WEEK <n>: state.week.key is 'YYYY-Www'; pull the two-digit week number.
@@ -243,6 +245,19 @@ export function renderHome(state, params = {}) {
     .map((row) => renderCard(row, nextSlotIndex, inProgress, openSlotIndex, partialSlots))
     .join('');
 
+  // F32 (1.4.0): a week nothing has touched yet has nothing to reset --
+  // the control only earns its place once the week has a check or a
+  // session in progress to discard.
+  const weekUntouched = done === 0 && inProgress.size === 0;
+  const resetHtml = weekUntouched
+    ? ''
+    : renderTwoTap({
+        id: 'reset-week',
+        label: 'Reset week',
+        confirmLabel: 'Tap again to reset the week',
+        armed: isArmed(state, 'reset-week'),
+      });
+
   return h`
     <div class="screen-home">
       <div class="home-top">WEEK ${weekN === null ? '–' : String(weekN)} &middot; ${String(done)} OF ${String(total)} RECOMMENDED</div>
@@ -255,6 +270,7 @@ export function renderHome(state, params = {}) {
         <div class="label">EXTRA &middot; when you have the day</div>
         ${raw(extraHtml)}
       </div>
+      ${raw(resetHtml)}
       <div class="week-foot muted">Week resets Monday.</div>
     </div>
   `;
@@ -341,4 +357,12 @@ export function bindHome(root, store, nav) {
       target.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
     }
   }
+
+  // Registered last: a tap that performs its own action above (opening a
+  // session) re-renders the screen before this listener's own "anything
+  // else disarms" branch would otherwise also run for the same tap -- see
+  // bindTwoTap's own doc comment.
+  bindTwoTap(root, store, {
+    'reset-week': (s) => resetWeek(s, Date.now()),
+  });
 }

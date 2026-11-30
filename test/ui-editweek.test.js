@@ -206,3 +206,22 @@ test('renderEditWeek: the chevron opens the same picker the row does', () => {
   assert.ok(html.includes('aria-hidden="true"'), 'and not a second thing to announce');
   assert.match(html, /class="chevron" data-slot="\d+" aria-hidden="true" tabindex="-1"/);
 });
+
+// ---------------------------------------------------------------------------
+// Reset to default week (1.4.0)
+// ---------------------------------------------------------------------------
+
+test('renderEditWeek: shows the quiet "Reset to default week" two-tap', () => {
+  const html = renderEditWeek(buildState(), {});
+  assert.match(html, /data-twotap="reset-week-layout">Reset to default week</);
+});
+
+test('renderEditWeek: armed shows the confirm label', () => {
+  let state = buildState();
+  state = { ...state, ui: { twotap: { id: 'reset-week-layout', at: Date.now() } } };
+  const html = renderEditWeek(state, {});
+  assert.match(
+    html,
+    /class="two-tap armed" data-twotap="reset-week-layout">Tap again to reset the layout</
+  );
+});

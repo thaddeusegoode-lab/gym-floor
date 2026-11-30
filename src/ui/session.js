@@ -19,6 +19,8 @@ import { renderDone } from './done.js';
 // Reused, not re-derived: the strip's "is this card already on screen"
 // test is the same geometry question Home's week strip asks.
 import { isCardInView } from './home.js';
+import { renderTwoTap, isArmed, bindTwoTap } from './confirm.js';
+import { restartExercise, restartWorkout } from '../reset.js';
 
 // ---------------------------------------------------------------------------
 // Top bar: a quiet "‹ Week" back control (the session stays in
@@ -151,6 +153,22 @@ function finishLinkHtml(live) {
   return h`<button type="button" class="link-block finish-link" data-finish>Finish workout</button>`;
 }
 
+// A small muted way to throw the whole workout away and start it fresh --
+// under the strip rather than inside either card type's own band, since it
+// applies the same way whichever card (lift/superset/core/cardio) is
+// current.
+function restartWorkoutHtml(state) {
+  return h`<div class="restart-workout-row">${raw(
+    renderTwoTap({
+      id: 'restart-workout',
+      label: 'Restart workout',
+      confirmLabel: 'Tap again to restart the workout',
+      armed: isArmed(state, 'restart-workout'),
+      tone: 'danger',
+    })
+  )}</div>`;
+}
+
 /**
  * Renders the session screen: a top bar ("‹ Week" back control, plus the
  * current card's progress strip), the exercise strip, then the current card
@@ -176,6 +194,7 @@ export function renderSession(state, params = {}) {
     return (
       topbarHtml(isCardio ? cardioStrip(state, card) : progressStrip(state, card)) +
       exStripHtml(live, live.cardIndex) +
+      restartWorkoutHtml(state) +
       (isCardio
         ? renderCardio(state, card, { now: Date.now() })
         : renderLiftCard(state, card, { now: Date.now() })) +
@@ -264,6 +283,15 @@ export function bindSession(root, store, nav) {
     } else {
       bindLiftCard(root, store, nav);
     }
+    // Registered last (after bindCardio/bindLiftCard's own `on(...)`
+    // calls) -- see bindTwoTap's own doc comment. One call covers both
+    // controls this screen can show: `restart-exercise` works on whichever
+    // card type is current (restartExercise branches on it internally),
+    // and `restart-workout` rebuilds the whole live session.
+    bindTwoTap(root, store, {
+      'restart-exercise': (s) => restartExercise(s, Date.now()),
+      'restart-workout': (s) => restartWorkout(s, Date.now()),
+    });
     return;
   }
 

@@ -177,6 +177,32 @@ test('renderHistory: list mode contains Export JSON and Import JSON', () => {
   assert.ok(html.includes('data-import-file'));
 });
 
+// ---------------------------------------------------------------------------
+// Clear history (1.4.0)
+// ---------------------------------------------------------------------------
+
+test('renderHistory: shows the danger-tone "Clear history" two-tap after Export/Import, with a muted note above it', () => {
+  const html = renderHistory(buildState(), {});
+  const exportIdx = html.indexOf('data-export');
+  const noteIdx = html.indexOf('Export first if you want a copy.');
+  const clearIdx = html.indexOf('data-twotap="clear-history"');
+
+  assert.notEqual(noteIdx, -1);
+  assert.notEqual(clearIdx, -1);
+  assert.ok(exportIdx < noteIdx && noteIdx < clearIdx, 'note and control come after Export/Import');
+  assert.match(html, /class="two-tap danger" data-twotap="clear-history">Clear history</);
+});
+
+test('renderHistory: armed shows the confirm label on Clear history', () => {
+  let state = buildState();
+  state = { ...state, ui: { twotap: { id: 'clear-history', at: Date.now() } } };
+  const html = renderHistory(state, {});
+  assert.match(
+    html,
+    /class="two-tap armed danger" data-twotap="clear-history">Tap again to delete every session</
+  );
+});
+
 test('renderHistory: with no sessions, shows the empty-state message instead of rows', () => {
   const html = renderHistory({ ...defaultState(), sessions: [] }, {});
   assert.ok(html.includes('No sessions yet. Start one from This week.'));
