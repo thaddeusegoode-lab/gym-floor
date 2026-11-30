@@ -186,6 +186,21 @@ No text inputs, confirm dialogs or dismissable toasts in a session. Wake
 Lock held while `session` is current. Timers compute from timestamps, not
 interval counts, and vibrate 200ms at zero.
 
+### Starting weights (1.3.0)
+
+Not a session screen, but it borrows the session's vocabulary rather than
+inventing one: the same `.card-primary` sticky band carries its one
+primary, `Set my weights`; the three stepper rows are the max sheet's own
+`.stepper-row`/`.stepper-btn`; the three preset chips are the cardio card's
+`.chip`/`.chip.on`, unselected transparent and muted, selected a tonal step
+to `--surface-2` -- never the accent, which stays reserved for the
+primary. `Fine-tune one by one` and `Skip for now` are quiet links below
+the band, not inside it, since this screen owns two exits rather than one.
+First run (`!state.setupDone`) shows no tab bar and no back control --
+there is nothing yet to switch to or return from. Reopened later from
+Maxes (`setupDone` true) it gets both: the tab bar, and a `‹ Maxes` top
+bar matching the redo-setup flow's own.
+
 ### One picker per screen, and nothing locked
 
 Home asks "which workout" **once**. The `week-strip` under the "This week"
