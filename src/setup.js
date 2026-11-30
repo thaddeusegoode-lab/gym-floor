@@ -85,6 +85,100 @@ export function skipSetup(state) {
 }
 
 /**
+ * Re-seeds the setup draft when returning from the max sheet, updating only
+ * the saved lift's value and clearing the level if it differs from the
+ * template. Used by maxes.js's Save handler when returnTo === 'setup'.
+ *
+ * @param {object} state
+ * @param {string} slug - the lift that was saved ('barbell-bench-press' or 'barbell-back-squat')
+ * @returns {object} new state
+ */
+export function reseedSetupForSave(state, slug) {
+  const ui = (state.ui && state.ui.setup) || {
+    bodyWeight: state.bodyWeight,
+    bench: state.maxes['barbell-bench-press']?.max || 205,
+    squat: state.maxes['barbell-back-squat']?.max || 225,
+    level: null,
+  };
+
+  const isBench = slug === BENCH;
+  const isSquat = slug === SQUAT;
+  if (!isBench && !isSquat) {
+    return state; // Not a setup anchor lift, return unchanged
+  }
+
+  // Get the new value from the state's saved maxes
+  const newValue = state.maxes[slug]?.max;
+  if (newValue === undefined) {
+    return state;
+  }
+
+  const patch = { [isBench ? 'bench' : 'squat']: newValue };
+
+  // Clear level if the new value differs from the template
+  if (ui.level) {
+    const template = templateMaxes(ui.bodyWeight, ui.level);
+    const templateValue = isBench ? template.bench : template.squat;
+    if (newValue !== templateValue) {
+      patch.level = null;
+    }
+  }
+
+  return {
+    ...state,
+    ui: {
+      ...(state.ui || {}),
+      setup: { ...ui, ...patch },
+    },
+  };
+}
+
+/**
+ * Applies a stepper delta to a setup field. When the field is bodyWeight
+ * and a level is selected, recomputes bench and squat via templateMaxes
+ * and keeps the level selected. When bench or squat are edited directly,
+ * clears the level (a manual override).
+ *
+ * @param {object} state - the current state
+ * @param {string} field - 'bodyWeight', 'bench', or 'squat'
+ * @param {number} delta - the change in value (already multiplied by STEP)
+ * @returns {object} new state
+ */
+export function setupAction(state, field, delta) {
+  const STEP = 5;
+  const FLOORS = { bodyWeight: 80, bench: 45, squat: 45 };
+
+  const ui = (state.ui && state.ui.setup) || {
+    bodyWeight: state.bodyWeight,
+    bench: ((state.maxes && state.maxes['barbell-bench-press']?.max) || 205),
+    squat: ((state.maxes && state.maxes['barbell-back-squat']?.max) || 225),
+    level: null,
+  };
+
+  const floor = FLOORS[field];
+  const next = Math.max(floor, ui[field] + delta);
+  const patch = { [field]: next };
+
+  // If body weight changed and a level is selected, recompute bench/squat
+  if (field === 'bodyWeight' && ui.level) {
+    const { bench, squat } = templateMaxes(next, ui.level);
+    patch.bench = bench;
+    patch.squat = squat;
+  } else if (field === 'bench' || field === 'squat') {
+    // Editing bench or squat by hand is a deliberate override
+    patch.level = null;
+  }
+
+  return {
+    ...state,
+    ui: {
+      ...(state.ui || {}),
+      setup: { ...ui, ...patch },
+    },
+  };
+}
+
+/**
  * The preview the setup screen shows for a candidate bench/squat: each
  * anchor's today-prescribed set, and how many other lifts in the program
  * will still be estimated off these two once applied (every `LIFTS` entry

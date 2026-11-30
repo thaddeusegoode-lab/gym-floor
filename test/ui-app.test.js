@@ -136,19 +136,17 @@ test('app.css: the rest countdown is read at arm\'s length, in tabular figures (
 // stuck re-entering the screen on every reload.
 // ---------------------------------------------------------------------------
 
-test('app.js: boot routes to setup when setupDone is false, before the activeLive/home decision', () => {
+test('app.js: boot routes to session when activeLive(state) exists, before setupDone', () => {
   const appJsPath = path.join(import.meta.url, '../../src/ui/app.js');
   const content = fs.readFileSync(new URL(appJsPath, import.meta.url), 'utf-8');
 
   assert.match(content, /setup:\s*\{\s*render:\s*renderSetup,\s*bind:\s*bindSetup\s*\}/, 'setup must be registered in SCREENS');
 
-  const setupCheckIndex = content.search(/!state\.setupDone/);
-  const activeLiveDecisionIndex = content.search(/nav\.go\(activeLive\(state\)/);
-  assert.notEqual(setupCheckIndex, -1, 'boot must check !state.setupDone');
-  assert.notEqual(activeLiveDecisionIndex, -1, 'boot must still make the activeLive/home decision');
-  assert.ok(
-    setupCheckIndex < activeLiveDecisionIndex,
-    'the setupDone check must run before the activeLive/home decision'
+  // Check the exact three-way boot logic: activeLive first, then setupDone, then home
+  assert.match(
+    content,
+    /if\s*\(\s*activeLive\s*\(\s*state\s*\)\s*\)\s*\{[\s\S]*?nav\.go\s*\(\s*['"]session['"]\s*\)[\s\S]*?\}\s*else\s+if\s*\(\s*!state\.setupDone\s*\)/,
+    'boot must check activeLive first and route to session, then check setupDone and route to setup'
   );
 });
 

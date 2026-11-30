@@ -145,7 +145,7 @@ display by one shared helper (`src/ui/text.js`), so `Chest · Barbell` and
 `Treadmill` agree. A counted noun agrees with its count: `1 set`, `2 sets`.
 
 **One operator, one meaning.** `×` is weight × reps everywhere, so the max
-sheet spells out `4 sets of 5 at 175 lb`.
+sheet spells out `4 sets of 5 at 175 lb`. Sets and reps in prose: `"4 sets of 5"`; a logged set: `"175 lb × 5"`.
 
 **The Tabular Rule.** `font-variant-numeric: tabular-nums` is set on `body` and
 re-asserted on every value that ticks, so a weight never jitters on re-render.

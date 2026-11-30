@@ -277,7 +277,7 @@ function clickableRoot() {
 // one clears the setup draft so the screen re-seeds from the saved max.
 // ---------------------------------------------------------------------------
 
-test('bindMaxes: Cancel with returnTo "setup" navigates back to setup and clears the draft', () => {
+test('bindMaxes: Cancel with returnTo "setup" navigates back to setup and keeps the draft unchanged', () => {
   let state = buildState();
   state = {
     ...state,
@@ -295,10 +295,14 @@ test('bindMaxes: Cancel with returnTo "setup" navigates back to setup and clears
   root.click('[data-cancel]');
 
   assert.deepEqual(calls, ['setup']);
-  assert.equal(store.get().ui.setup, null, 'returning to setup clears the draft so it re-seeds from the saved max');
+  const setup = store.get().ui.setup;
+  assert.equal(setup.bodyWeight, 215, 'body weight is unchanged');
+  assert.equal(setup.bench, 205, 'bench is unchanged');
+  assert.equal(setup.squat, 225, 'squat is unchanged');
+  assert.equal(setup.level, 'intermediate', 'level is unchanged');
 });
 
-test('bindMaxes: Save with returnTo "setup" navigates back to setup and clears the draft', () => {
+test('bindMaxes: Save with returnTo "setup" navigates back and re-seeds only the saved lift, clearing level if it differs from template', () => {
   let state = buildState();
   state = {
     ...state,
@@ -317,7 +321,12 @@ test('bindMaxes: Save with returnTo "setup" navigates back to setup and clears t
 
   assert.deepEqual(calls, ['setup']);
   assert.equal(store.get().maxes['barbell-bench-press'].max, 215, 'the save itself still happened');
-  assert.equal(store.get().ui.setup, null, 'returning to setup clears the draft so it re-seeds from the saved max');
+  const setup = store.get().ui.setup;
+  assert.equal(setup.bodyWeight, 215, 'body weight is unchanged');
+  assert.equal(setup.bench, 215, 'bench is updated from the sheet');
+  assert.equal(setup.squat, 225, 'squat is unchanged');
+  // 215 differs from template 0.95 * 215 = 204.25 -> 205, so level is cleared
+  assert.equal(setup.level, null, 'level is cleared because saved bench differs from template');
 });
 
 test('bindMaxes: opening via { slug, returnTo } nav params does not double-bind listeners', () => {

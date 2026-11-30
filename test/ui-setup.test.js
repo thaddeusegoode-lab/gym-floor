@@ -69,6 +69,13 @@ test('renderSetup: shows the headline, three level chips, three stepper rows, pr
   assert.ok(html.includes('Skip for now'));
 });
 
+test('renderSetup: preview uses "sets of" for prescriptions, not "×"', () => {
+  const html = renderSetup(buildState());
+
+  assert.ok(html.includes('sets of'));
+  assert.ok(!html.includes('&times;'), 'preview should not use × (reserved for weight × reps in logged sets)');
+});
+
 test('renderSetup: seeds body weight/bench/squat from state when there is no draft yet', () => {
   const html = renderSetup(buildState());
   // defaultState(): bodyWeight 215, bench 205, squat 225.
@@ -142,6 +149,24 @@ test('bindSetup: stepping bench clears the selected preset', () => {
   const ui = store.get().ui.setup;
   assert.equal(ui.bench, 210);
   assert.equal(ui.level, null);
+});
+
+test('bindSetup: stepping body weight recomputes bench/squat when a level is selected', () => {
+  let state = buildState();
+  state = { ...state, ui: { setup: { bodyWeight: 215, bench: 205, squat: 260, level: 'intermediate' } } };
+  const store = createStore(state, { storage: fakeStorage() });
+  const root = clickableRoot();
+  const nav = { current: { screen: 'setup', params: {} }, go() {} };
+
+  bindSetup(root, store, nav);
+  root.clickWithDataset('[data-setup-step]', { setupStep: 'bodyWeight', delta: '1' });
+
+  const ui = store.get().ui.setup;
+  // 220 * 0.95 = 209 -> rounds to 210; 220 * 1.20 = 264 -> rounds to 265
+  assert.equal(ui.bodyWeight, 220);
+  assert.equal(ui.bench, 210);
+  assert.equal(ui.squat, 265);
+  assert.equal(ui.level, 'intermediate');
 });
 
 test('bindSetup: body weight steps by 5 and floors at 80', () => {

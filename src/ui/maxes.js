@@ -10,6 +10,7 @@ import { PCT, roundStep, workingWeight, epley } from '../percent.js';
 import { recomputeRows } from '../session.js';
 import { renderSheet, bindSheet } from './sheet.js';
 import { figureImgHtml } from './figure.js';
+import { reseedSetupForSave } from '../setup.js';
 
 // ---------------------------------------------------------------------------
 // liftsInWeek: unique lift slugs across the seven slots' pairings, in
@@ -390,11 +391,11 @@ export function bindMaxes(root, store, nav) {
     store.set((s) => {
       returnTo = s.ui && s.ui.maxes ? s.ui.maxes.returnTo : null;
       const next = setUiMaxes(s, closedMaxesUi());
-      // F2-style re-seed: the setup screen's own draft is stale the moment
-      // a max it shows changed underneath it via the sheet, so clearing it
-      // here makes the next render recompute from state instead of the
-      // values the draft was opened with.
-      return returnTo === 'setup' ? { ...next, ui: { ...next.ui, setup: null } } : next;
+      // Cancel keeps the draft unchanged; only Save updates it. When
+      // returnTo === 'setup' and this is Cancel (not Save), keep the draft
+      // as-is -- if the user edited the sheet and then cancelled, the draft
+      // should stay where they left it.
+      return next;
     });
     if (returnTo === 'session') {
       nav.go('session');
@@ -461,12 +462,14 @@ export function bindMaxes(root, store, nav) {
 
   on(root, '[data-save]', 'click', () => {
     let returnTo = null;
+    let slug = null;
     store.set((s) => {
       returnTo = s.ui.maxes.returnTo;
+      slug = s.ui.maxes.sheet;
       const next = setUiMaxes(saveCurrent(s), closedMaxesUi());
-      // Same re-seed as closeAndMaybeReturn: the setup screen picks the new
-      // max up on its next render once its stale draft is gone.
-      return returnTo === 'setup' ? { ...next, ui: { ...next.ui, setup: null } } : next;
+      // When returnTo === 'setup', re-seed only the saved lift's value,
+      // keeping the rest of the draft intact.
+      return returnTo === 'setup' ? reseedSetupForSave(next, slug) : next;
     });
     if (returnTo === 'session') {
       nav.go('session');

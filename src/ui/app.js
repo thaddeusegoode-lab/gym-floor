@@ -212,17 +212,19 @@ function boot() {
     .catch(() => {});
 
   const nav = createNav(store, root);
-  // Starting weights wins over everything else: a fresh install (or one
-  // just migrated to v3) has not set a single weight yet, so there is
-  // nothing useful to resume or show until that happens. Otherwise an open
-  // session always wins -- Henry reopening the app mid-workout wants the
-  // card he was on -- and failing that the hash is the router, at boot as
-  // much as on a hashchange: reloading (or reopening the installed app) on
-  // #maxes used to land on Home and rewrite the hash underneath you.
-  if (!state.setupDone) {
+  // An open session always wins: Henry reopening the app mid-workout wants
+  // the card he was on. Otherwise, starting weights comes first -- a fresh
+  // install (or one just migrated to v3) has not set a single weight yet, so
+  // there is nothing useful to resume or show until that happens. Failing
+  // that, the hash is the router, at boot as much as on a hashchange:
+  // reloading (or reopening the installed app) on #maxes used to land on Home
+  // and rewrite the hash underneath you.
+  if (activeLive(state)) {
+    nav.go('session');
+  } else if (!state.setupDone) {
     nav.go('setup');
   } else {
-    nav.go(activeLive(state) ? 'session' : screenFromHash());
+    nav.go(screenFromHash());
   }
 
   // ---------------------------------------------------------------------

@@ -6,7 +6,7 @@
 import { h, raw, on } from './dom.js';
 import { resolveMax } from '../maxes.js';
 import { startRedoSetup } from './maxes.js';
-import { templateMaxes, applyStartingWeights, skipSetup, previewFor } from '../setup.js';
+import { templateMaxes, applyStartingWeights, skipSetup, previewFor, setupAction } from '../setup.js';
 
 const BENCH = 'barbell-bench-press';
 const SQUAT = 'barbell-back-squat';
@@ -73,8 +73,8 @@ function previewHtml(state, setupUi) {
   const otherLift = derivedCount === 1 ? 'lift' : 'lifts';
 
   return h`<div class="max-preview setup-preview">
-    <div>Bench day &middot; ${benchSet.sets} &times; ${benchSet.reps} at ${benchSet.weight} lb</div>
-    <div>Squat day &middot; ${squatSet.sets} &times; ${squatSet.reps} at ${squatSet.weight} lb</div>
+    <div>Bench day &middot; ${benchSet.sets} sets of ${benchSet.reps} at ${benchSet.weight} lb</div>
+    <div>Squat day &middot; ${squatSet.sets} sets of ${squatSet.reps} at ${squatSet.weight} lb</div>
     <div class="muted">${derivedCount} other ${raw(otherLift)} estimated from these</div>
   </div>`;
 }
@@ -141,18 +141,7 @@ export function bindSetup(root, store, nav) {
   on(root, '[data-setup-step]', 'click', (evt, el) => {
     const field = el.dataset.setupStep;
     const delta = Number(el.dataset.delta) * STEP;
-    const floor = FLOORS[field];
-    store.set((s) => {
-      const ui = getSetupUi(s);
-      const next = Math.max(floor, ui[field] + delta);
-      const patch = { [field]: next };
-      // Editing bench or squat by hand is a deliberate override -- it no
-      // longer matches whichever preset filled it in.
-      if (field === 'bench' || field === 'squat') {
-        patch.level = null;
-      }
-      return setSetupUi(s, patch);
-    });
+    store.set((s) => setupAction(s, field, delta));
   });
 
   on(root, '[data-repmax]', 'click', (evt, el) => {
