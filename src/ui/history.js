@@ -178,21 +178,22 @@ function statusTagHtml(status) {
     : h`<span class="hist-tag done">done</span>`;
 }
 
-// Chips come from `sets` grouped by exerciseId (stored cards are slim and
-// carry no rows). A skipped card still shows whatever was logged before the
-// skip, then the `skipped` tag.
-function setChipsHtml(session, card, exerciseId) {
-  const sets = (session.sets || [])
+// The sets actually logged for one exercise, oldest set first. Comes from
+// `sets` grouped by exerciseId, since stored cards are slim and carry no
+// rows; the skip entries are not sets.
+function loggedSetsFor(session, exerciseId) {
+  return (session.sets || [])
     .filter((s) => s.exerciseId === exerciseId && !s.skipped)
     .sort((a, b) => a.setIndex - b.setIndex);
+}
 
-  const skippedChip = card.skipped ? h`<span class="hist-chip muted">skipped</span>` : '';
-
+function setChipsHtml(session, exerciseId) {
+  const sets = loggedSetsFor(session, exerciseId);
   if (sets.length === 0) {
-    return skippedChip || h`<span class="hist-chip muted">&mdash;</span>`;
+    return h`<span class="hist-chip muted">&mdash;</span>`;
   }
 
-  const chips = sets
+  return sets
     .map((s) => {
       if (typeof s.weight !== 'number') {
         const unit = coreUnit(exerciseId);
@@ -202,14 +203,34 @@ function setChipsHtml(session, card, exerciseId) {
       return h`<span class="hist-chip">${s.weight} × ${s.reps}</span>`;
     })
     .join('');
-
-  return chips + skippedChip;
 }
 
+// F13: a skipped exercise used to read as a completed one -- `Plank /
+// 45 s / 45 s / 45 s / skipped`, three sets that never happened with the
+// state word trailing after them. A skipped group states its state in a
+// tag, with the name muted, and carries no chips.
+//
+// The one exception is a card skipped *after* a set was logged on it:
+// those sets happened, they are in the record and in the export, and
+// History is the screen for looking back, so they still show.
 function exerciseGroupHtml(session, card, exerciseId) {
+  if (card.skipped) {
+    const logged = loggedSetsFor(session, exerciseId);
+    const chips = logged.length
+      ? h`<div class="hist-chips">${raw(setChipsHtml(session, exerciseId))}</div>`
+      : '';
+    return h`<div class="hist-group skipped">
+      <div class="hist-group-head">
+        <div class="hist-group-name">${exerciseName(exerciseId)}</div>
+        <span class="hist-tag muted">Skipped</span>
+      </div>
+      ${raw(chips)}
+    </div>`;
+  }
+
   return h`<div class="hist-group">
     <div class="hist-group-name">${exerciseName(exerciseId)}</div>
-    <div class="hist-chips">${raw(setChipsHtml(session, card, exerciseId))}</div>
+    <div class="hist-chips">${raw(setChipsHtml(session, exerciseId))}</div>
   </div>`;
 }
 

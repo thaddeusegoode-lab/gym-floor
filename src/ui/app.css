@@ -2005,6 +2005,19 @@ button.ew-open {
   margin-bottom: 6px;
 }
 
+/* F13: a skipped exercise is not a completed one. The name drops to the
+   secondary voice and the state is a tag beside it, not a word trailing
+   after chips for sets that never happened. */
+.hist-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hist-group.skipped .hist-group-name {
+  color: var(--muted);
+}
+
 .hist-chips {
   display: flex;
   flex-wrap: wrap;

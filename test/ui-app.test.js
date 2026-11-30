@@ -116,3 +116,8 @@ test('app.css: a started strip card shows its count in the reserved state slot (
   assert.match(block, /color: var\(--muted\)/);
   assert.match(block, /font-variant-numeric: tabular-nums/);
 });
+
+test('app.css: a skipped history group mutes its name (F13)', () => {
+  const block = rule(appCss(), '.hist-group.skipped .hist-group-name');
+  assert.match(block, /color: var\(--muted\)/);
+});

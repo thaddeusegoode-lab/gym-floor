@@ -193,10 +193,10 @@ test('renderHistory: lists every lift slug that appears in any session\'s sets a
 // Session detail mode
 // ---------------------------------------------------------------------------
 
-test('renderHistory: session detail lists logged sets as weight x reps and skipped exercises as "skipped"', () => {
+test('renderHistory: session detail lists logged sets as weight x reps and skipped exercises as "Skipped"', () => {
   const html = renderHistory(withHistoryUi(buildState(), { session: 's-b' }), {});
   assert.ok(html.includes('175 × 5'));
-  assert.ok(html.includes('skipped'));
+  assert.ok(html.includes('>Skipped<'));
   assert.ok(html.includes('data-back'));
 });
 
@@ -260,7 +260,7 @@ test('renderHistory: detail renders from slim cards (no rows) -- chips from sets
   const html = renderHistory(state, {});
 
   assert.ok(html.includes('175 × 5'));
-  assert.ok(html.includes('skipped'));
+  assert.ok(html.includes('>Skipped<'));
   assert.ok(html.includes('Barbell Bench Press'));
   assert.ok(html.includes('Cable Triceps Pushdown'));
 });
@@ -292,7 +292,7 @@ test('renderHistory: a card skipped after a logged set shows both the set and th
   const html = renderHistory(state, {});
 
   assert.ok(html.includes('165 × 5'), 'the set logged before the skip is still shown');
-  assert.ok(html.includes('skipped'));
+  assert.ok(html.includes('>Skipped<'));
 });
 
 // ---------------------------------------------------------------------------
@@ -311,4 +311,66 @@ test('renderHistory: with sessions the Lifts heading and its trend buttons are b
   const html = renderHistory(buildState(), {});
   assert.ok(html.includes('>Lifts<'));
   assert.ok(html.includes('hist-lifts'));
+});
+
+// ---------------------------------------------------------------------------
+// F13 (P1): a skipped exercise read as a completed one -- the detail
+// showed `Plank / 45 s / 45 s / 45 s / skipped`, three sets that never
+// happened with the state word trailing. A skipped group says so in a tag,
+// with its name in --muted and no chips.
+// ---------------------------------------------------------------------------
+
+// The slice of `html` holding one exercise group, by its name: from the
+// group container that opens it to the next one (or the end).
+function group(html, name) {
+  const at = html.indexOf(name);
+  assert.notEqual(at, -1, `expected a group for ${name}`);
+  const bounds = [...html.matchAll(/<div class="hist-group(?: skipped)?">/g)].map((m) => m.index);
+  const start = bounds.filter((i) => i < at).pop();
+  assert.notEqual(start, undefined, `${name} is not inside a group`);
+  const next = bounds.find((i) => i > at);
+  return html.slice(start, next === undefined ? html.length : next);
+}
+
+test('renderHistory: a skipped exercise with nothing logged shows a tag and no chips', () => {
+  const html = renderHistory(withHistoryUi(buildState(), { session: 's-b' }), {});
+  const skipped = group(html, 'Cable Triceps Pushdown');
+
+  assert.ok(skipped.includes('hist-group skipped'), skipped);
+  assert.ok(skipped.includes('>Skipped<'), 'the state is a tag, not a trailing word');
+  assert.ok(!skipped.includes('hist-chip'), 'no chips at all -- none of it happened');
+  assert.ok(!skipped.includes('&mdash;'), 'and no em-dash placeholder either');
+});
+
+test('renderHistory: a completed exercise is untouched by the skipped treatment', () => {
+  const html = renderHistory(withHistoryUi(buildState(), { session: 's-b' }), {});
+  const bench = group(html, 'Barbell Bench Press');
+
+  assert.ok(!bench.includes('skipped'));
+  assert.ok(bench.includes('hist-chip'));
+});
+
+test('renderHistory: sets logged before a skip are still a record', () => {
+  const session = {
+    ...sessionA,
+    id: 's-d',
+    status: 'partial',
+    cards: [
+      {
+        type: 'lift',
+        exerciseIds: ['barbell-bench-press'],
+        skipped: true,
+        skippedAt: sessionA.startedAt + 2000,
+      },
+    ],
+    sets: [...sessionA.sets, { sessionId: 's-d', exerciseId: 'barbell-bench-press', skipped: true, at: sessionA.startedAt + 2000 }],
+  };
+  const html = renderHistory(
+    withHistoryUi({ ...defaultState(), sessions: [session] }, { session: 's-d' }),
+    {}
+  );
+
+  assert.ok(html.includes('hist-group skipped'), 'the group still reads as skipped');
+  assert.ok(html.includes('>Skipped<'));
+  assert.ok(html.includes('165 × 5'), 'the set that did happen is not deleted from the record');
 });
