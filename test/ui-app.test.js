@@ -128,6 +128,30 @@ test('app.css: the rest countdown is read at arm\'s length, in tabular figures (
   assert.match(block, /font-variant-numeric: tabular-nums/);
 });
 
+// ---------------------------------------------------------------------------
+// 1.3.0: Starting weights. A fresh install (or an existing one just
+// migrated to v3) has `setupDone: false`, and boot routes it to the setup
+// screen before the usual activeLive/home decision -- not registering
+// `setup` in SCREENS, or routing before that check, left an existing user
+// stuck re-entering the screen on every reload.
+// ---------------------------------------------------------------------------
+
+test('app.js: boot routes to setup when setupDone is false, before the activeLive/home decision', () => {
+  const appJsPath = path.join(import.meta.url, '../../src/ui/app.js');
+  const content = fs.readFileSync(new URL(appJsPath, import.meta.url), 'utf-8');
+
+  assert.match(content, /setup:\s*\{\s*render:\s*renderSetup,\s*bind:\s*bindSetup\s*\}/, 'setup must be registered in SCREENS');
+
+  const setupCheckIndex = content.search(/!state\.setupDone/);
+  const activeLiveDecisionIndex = content.search(/nav\.go\(activeLive\(state\)/);
+  assert.notEqual(setupCheckIndex, -1, 'boot must check !state.setupDone');
+  assert.notEqual(activeLiveDecisionIndex, -1, 'boot must still make the activeLive/home decision');
+  assert.ok(
+    setupCheckIndex < activeLiveDecisionIndex,
+    'the setupDone check must run before the activeLive/home decision'
+  );
+});
+
 test('app.js: an open sheet stops the page behind it from scrolling (F26)', () => {
   const appJsPath = path.join(import.meta.url, '../../src/ui/app.js');
   const content = fs.readFileSync(new URL(appJsPath, import.meta.url), 'utf-8');

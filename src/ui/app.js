@@ -5,6 +5,7 @@ import { createStore } from '../store.js';
 import { renderHome, bindHome } from './home.js';
 import { renderSession, bindSession } from './session.js';
 import { renderMaxes, bindMaxes } from './maxes.js';
+import { renderSetup, bindSetup } from './setup.js';
 import { renderEditWeek, bindEditWeek } from './editweek.js';
 import { renderHistory, bindHistory, runExport } from './history.js';
 import { serialize, exportFilename } from '../export.js';
@@ -21,6 +22,7 @@ const SCREENS = {
   home: { render: renderHome, bind: bindHome },
   session: { render: renderSession, bind: bindSession },
   maxes: { render: renderMaxes, bind: bindMaxes },
+  setup: { render: renderSetup, bind: bindSetup },
   editweek: { render: renderEditWeek, bind: bindEditWeek },
   history: { render: renderHistory, bind: bindHistory },
 };
@@ -102,7 +104,11 @@ function createNav(store, root) {
     // change, e.g. checking a box) plays the screen-in entrance animation
     // -- otherwise it would replay on every tap.
     const isNewScreen = screen !== previousScreen;
-    const showTabs = screen !== 'session';
+    // The setup screen carries no tab bar on first run (nothing to switch
+    // to yet -- Henry has not even set a weight) but gets one once it is
+    // reopened later from Maxes, which is exactly what `setupDone` tracks.
+    const showTabs =
+      screen === 'session' ? false : screen === 'setup' ? state.setupDone : true;
 
     // Finding 17: moving to the next card inside a session is a screen
     // change with no navigation -- a bare innerHTML swap, so a tap and a
@@ -206,11 +212,18 @@ function boot() {
     .catch(() => {});
 
   const nav = createNav(store, root);
-  // An open session always wins -- Henry reopening the app mid-workout wants
-  // the card he was on. Otherwise the hash is the router, at boot as much as
-  // on a hashchange: reloading (or reopening the installed app) on #maxes
-  // used to land on Home and rewrite the hash underneath you.
-  nav.go(activeLive(state) ? 'session' : screenFromHash());
+  // Starting weights wins over everything else: a fresh install (or one
+  // just migrated to v3) has not set a single weight yet, so there is
+  // nothing useful to resume or show until that happens. Otherwise an open
+  // session always wins -- Henry reopening the app mid-workout wants the
+  // card he was on -- and failing that the hash is the router, at boot as
+  // much as on a hashchange: reloading (or reopening the installed app) on
+  // #maxes used to land on Home and rewrite the hash underneath you.
+  if (!state.setupDone) {
+    nav.go('setup');
+  } else {
+    nav.go(activeLive(state) ? 'session' : screenFromHash());
+  }
 
   // ---------------------------------------------------------------------
   // Coming back to the app. ensureWeek and reconcileLive used to run only

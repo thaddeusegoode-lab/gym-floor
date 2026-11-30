@@ -5,7 +5,7 @@ import { defaultState } from '../src/schema.js';
 import { ensureWeek, orderedWeek } from '../src/week.js';
 import { LIFTS } from '../src/program.js';
 import { workingWeight, PCT } from '../src/percent.js';
-import { setMax } from '../src/maxes.js';
+import { setMax, resolveMax } from '../src/maxes.js';
 import { startSession, checkRow, activeLive } from '../src/session.js';
 import { createStore } from '../src/store.js';
 import { offAll } from '../src/ui/dom.js';
@@ -15,6 +15,7 @@ import {
   bindMaxes,
   nudgeAction,
   saveCurrent,
+  startRedoSetup,
 } from '../src/ui/maxes.js';
 import { renderSheet, bindSheet } from '../src/ui/sheet.js';
 
@@ -78,6 +79,18 @@ test('renderMaxes: estimated tag uses muted, not accent color', () => {
   // The tag should have class="tag-estimated muted" (not accent)
   assert.ok(html.includes('class="tag-estimated muted">estimated'), 'estimated tag should have muted class, not accent');
   assert.ok(!html.includes('class="tag-estimated accent"'), 'estimated tag should not have accent class');
+});
+
+test('renderMaxes: a "Starting weights" button sits above the renamed "Fine-tune one by one"', () => {
+  const html = renderMaxes(buildState(), {});
+  assert.ok(html.includes('data-starting-weights'), 'expected a Starting weights entry point');
+  assert.ok(html.includes('>Starting weights<'));
+  assert.ok(html.includes('>Fine-tune one by one<'), '"Redo setup" is renamed');
+  assert.ok(!html.includes('>Redo setup<'), 'the old label is gone');
+  assert.ok(
+    html.indexOf('data-starting-weights') < html.indexOf('data-setup>'),
+    'Starting weights sits above Fine-tune one by one'
+  );
 });
 
 test('renderMaxes: a nudge/− + controls exist per row', () => {
@@ -216,6 +229,96 @@ function mimicRenderCurrent(root, store, nav) {
   root.innerHTML = renderMaxes(store.get(), nav.current.params);
   bindMaxes(root, store, nav);
 }
+
+// ---------------------------------------------------------------------------
+// startRedoSetup: the pure state transition the list's "Fine-tune one by
+// one" button triggers -- shared with the Starting weights screen's own
+// "Fine-tune one by one" link so both start the same flow.
+// ---------------------------------------------------------------------------
+
+test('startRedoSetup: opens the redo-setup flow at step 0, seeded for the first lift in the week', () => {
+  const state = buildState();
+  const next = startRedoSetup(state);
+  const first = liftsInWeek(state)[0];
+
+  assert.equal(next.ui.maxes.setup, 0);
+  assert.equal(next.ui.maxes.sheet, null);
+  assert.equal(next.ui.maxes.returnTo, null);
+  assert.equal(next.ui.maxes.value, resolveMax(state, first).max);
+});
+
+// A root that actually exercises `on()`'s delegation: addEventListener
+// captures the wrapped handler by event name, and a fake click event with a
+// `target` whose `closest` returns a matching stub element fires it --
+// unlike `fakeRoot()` above, which only counts (de)registrations.
+function clickableRoot() {
+  const handlers = {};
+  return {
+    addEventListener(ev, fn) {
+      (handlers[ev] = handlers[ev] || []).push(fn);
+    },
+    removeEventListener(ev, fn) {
+      handlers[ev] = (handlers[ev] || []).filter((f) => f !== fn);
+    },
+    contains: () => true,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    click(selector) {
+      const target = { closest: (sel) => (sel === selector ? target : null), dataset: {} };
+      (handlers.click || []).forEach((fn) => fn({ target }));
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Maxes honors `returnTo: 'setup'` (opened from the Starting weights
+// screen's "I only know a rep max" link) the same way it already honors
+// `returnTo: 'session'` -- Cancel and Save both navigate back, and either
+// one clears the setup draft so the screen re-seeds from the saved max.
+// ---------------------------------------------------------------------------
+
+test('bindMaxes: Cancel with returnTo "setup" navigates back to setup and clears the draft', () => {
+  let state = buildState();
+  state = {
+    ...state,
+    ui: {
+      setup: { bodyWeight: 215, bench: 205, squat: 225, level: 'intermediate' },
+      maxes: { sheet: 'barbell-bench-press', setup: null, returnTo: 'setup', mode: 'one', value: 215, reps: 5, weight: 180 },
+    },
+  };
+  const store = createStore(state, { storage: fakeStorage() });
+  const root = clickableRoot();
+  const calls = [];
+  const nav = { current: { screen: 'maxes', params: {} }, go: (screen) => calls.push(screen) };
+
+  bindMaxes(root, store, nav);
+  root.click('[data-cancel]');
+
+  assert.deepEqual(calls, ['setup']);
+  assert.equal(store.get().ui.setup, null, 'returning to setup clears the draft so it re-seeds from the saved max');
+});
+
+test('bindMaxes: Save with returnTo "setup" navigates back to setup and clears the draft', () => {
+  let state = buildState();
+  state = {
+    ...state,
+    ui: {
+      setup: { bodyWeight: 215, bench: 205, squat: 225, level: 'intermediate' },
+      maxes: { sheet: 'barbell-bench-press', setup: null, returnTo: 'setup', mode: 'one', value: 215, reps: 5, weight: 180 },
+    },
+  };
+  const store = createStore(state, { storage: fakeStorage() });
+  const root = clickableRoot();
+  const calls = [];
+  const nav = { current: { screen: 'maxes', params: {} }, go: (screen) => calls.push(screen) };
+
+  bindMaxes(root, store, nav);
+  root.click('[data-save]');
+
+  assert.deepEqual(calls, ['setup']);
+  assert.equal(store.get().maxes['barbell-bench-press'].max, 215, 'the save itself still happened');
+  assert.equal(store.get().ui.setup, null, 'returning to setup clears the draft so it re-seeds from the saved max');
+});
 
 test('bindMaxes: opening via { slug, returnTo } nav params does not double-bind listeners', () => {
   const store = createStore(buildState(), { storage: fakeStorage() });

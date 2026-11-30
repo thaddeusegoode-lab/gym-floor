@@ -202,7 +202,8 @@ function renderList(state) {
   return h`<div class="screen-maxes">
     <h1 class="home-head">Your maxes</h1>
     <div class="sub-line muted">Every weight in the app is a percentage of these. Change any one, any time.</div>
-    <button type="button" class="quiet-btn" data-setup>Redo setup</button>
+    <button type="button" class="quiet-btn" data-starting-weights>Starting weights</button>
+    <button type="button" class="quiet-btn" data-setup>Fine-tune one by one</button>
     <div class="maxes-list">${raw(groupsHtml)}</div>
   </div>`;
 }
@@ -342,6 +343,22 @@ export function nudgeAction(state, slug, dir) {
 }
 
 /**
+ * Starts the redo-setup flow at its first step, seeded for the first lift
+ * in the current week. Shared by the list's own "Fine-tune one by one"
+ * button and the Starting weights screen's link of the same name.
+ *
+ * @param {object} state
+ * @returns {object} new state
+ */
+export function startRedoSetup(state) {
+  const first = liftsInWeek(state)[0];
+  return {
+    ...state,
+    ui: { ...(state.ui || {}), maxes: { sheet: null, setup: 0, returnTo: null, ...seedMaxesUi(state, first) } },
+  };
+}
+
+/**
  * Wires the Maxes screen: list open/nudge, the mode toggle and steppers
  * shared by the sheet and redo-setup, Save/Cancel, Redo setup, and the
  * redo-setup Next/Skip/Back controls.
@@ -372,10 +389,17 @@ export function bindMaxes(root, store, nav) {
     let returnTo = null;
     store.set((s) => {
       returnTo = s.ui && s.ui.maxes ? s.ui.maxes.returnTo : null;
-      return setUiMaxes(s, closedMaxesUi());
+      const next = setUiMaxes(s, closedMaxesUi());
+      // F2-style re-seed: the setup screen's own draft is stale the moment
+      // a max it shows changed underneath it via the sheet, so clearing it
+      // here makes the next render recompute from state instead of the
+      // values the draft was opened with.
+      return returnTo === 'setup' ? { ...next, ui: { ...next.ui, setup: null } } : next;
     });
     if (returnTo === 'session') {
       nav.go('session');
+    } else if (returnTo === 'setup') {
+      nav.go('setup');
     }
   }
 
@@ -398,14 +422,12 @@ export function bindMaxes(root, store, nav) {
     store.set((s) => setUiMaxes(s, { setup: null }));
   });
 
+  on(root, '[data-starting-weights]', 'click', () => {
+    nav.go('setup');
+  });
+
   on(root, '[data-setup]', 'click', () => {
-    store.set((s) => {
-      const first = liftsInWeek(s)[0];
-      return {
-        ...s,
-        ui: { ...(s.ui || {}), maxes: { sheet: null, setup: 0, returnTo: null, ...seedMaxesUi(s, first) } },
-      };
-    });
+    store.set(startRedoSetup);
   });
 
   on(root, '[data-mode]', 'click', (evt, el) => {
@@ -441,10 +463,15 @@ export function bindMaxes(root, store, nav) {
     let returnTo = null;
     store.set((s) => {
       returnTo = s.ui.maxes.returnTo;
-      return setUiMaxes(saveCurrent(s), closedMaxesUi());
+      const next = setUiMaxes(saveCurrent(s), closedMaxesUi());
+      // Same re-seed as closeAndMaybeReturn: the setup screen picks the new
+      // max up on its next render once its stale draft is gone.
+      return returnTo === 'setup' ? { ...next, ui: { ...next.ui, setup: null } } : next;
     });
     if (returnTo === 'session') {
       nav.go('session');
+    } else if (returnTo === 'setup') {
+      nav.go('setup');
     }
   });
 

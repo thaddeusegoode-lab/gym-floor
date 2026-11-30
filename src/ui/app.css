@@ -222,10 +222,12 @@ textarea:focus-visible,
   padding-right: calc(18px + (100% - min(100%, 480px)) / 2);
 }
 
-/* The Maxes and History bars already sit inside a padded 480 column, so
-   they line up with it instead of indenting by another 18px. */
+/* The Maxes, History, and Starting-weights bars already sit inside a
+   padded 480 column, so they line up with it instead of indenting by
+   another 18px. */
 .screen-maxes > .topbar,
-.screen-history > .topbar {
+.screen-history > .topbar,
+.screen-setup > .topbar {
   padding-left: 0;
   padding-right: 0;
 }
@@ -1612,6 +1614,80 @@ button.ew-open {
   margin: 14px 0;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Starting weights screen (1.3.0) ----------
+   Same column, same stepper/chip/sticky-primary components as Maxes and a
+   session card -- three numbers and a preview, not a new vocabulary. */
+
+.screen-setup {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+}
+
+.level-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 20px;
+}
+
+/* Same shape as the cardio card's machine chips: unselected is transparent
+   and muted, selected steps to --surface-2 and --text -- never the accent,
+   which stays reserved for the one primary below. */
+.screen-setup .chip {
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+  background: transparent;
+  font-size: var(--fs-14);
+  padding: 0 14px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.screen-setup .chip.on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Inline variant of the quiet link under the bench/squat rows: left-aligned
+   prose, not a centered block button, but still a full 44px target. */
+.screen-setup .link-row {
+  display: flex;
+  align-items: center;
+  width: auto;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: var(--fs-14);
+  cursor: pointer;
+  padding: 0;
+  margin: -6px 0 10px;
+}
+
+.screen-setup .max-preview {
+  text-align: left;
+}
+
+.screen-setup .max-preview div + div {
+  margin-top: 4px;
+}
+
+.screen-setup .link-block {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: var(--fs-14);
+  cursor: pointer;
+  margin-top: 6px;
 }
 
 /* ---------- Sheet (Task 12, shared with Task 13) ---------- */

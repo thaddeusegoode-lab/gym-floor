@@ -188,6 +188,19 @@ test('skipAction: skipping an exercise closes an open stepper', () => {
   assert.equal(next.ui.stepper, null);
 });
 
+test('renderLiftCard: an estimated max says so in the percent line; bench, set by Henry, does not', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  // Card 1 is the incline bench press -- estimated off bench (no max of
+  // its own in defaultState()).
+  const inclineHtml = renderLiftCard(state, activeLive(state).cards[1], { now });
+  assert.ok(inclineHtml.includes('estimated'), 'an estimated max says so');
+
+  const benchHtml = renderLiftCard(state, activeLive(state).cards[0], { now });
+  assert.ok(!benchHtml.includes('estimated'), 'bench, set by Henry, does not say estimated');
+  assert.ok(benchHtml.includes('175 lb is 85% of your 205 lb max'), 'the "set by you" phrasing is unchanged');
+});
+
 test('renderLiftCard: core card has no Adjust, no percent line, and a reps/seconds chip', () => {
   const now = Date.now();
   const state = buildState(now);

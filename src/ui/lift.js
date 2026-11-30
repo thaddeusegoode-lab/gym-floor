@@ -144,8 +144,14 @@ function lastTimeLine(state, exerciseId, unit) {
 
 function percentLineHtml(state, exerciseId, row) {
   const pct = Math.round(PCT[row.prescribedReps] * 100);
-  const { max } = resolveMax(state, exerciseId);
-  const line = h`<div class="pct-line">${row.weight} lb is ${pct}% of your ${max} lb max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`;
+  const { max, source } = resolveMax(state, exerciseId);
+  // 1.3.0: an estimated max says so inline, since it was derived off the
+  // bench/squat anchor rather than set by Henry -- a different fact from a
+  // max he actually entered, and `Adjust` is exactly how to replace it.
+  const line =
+    source === 'estimated'
+      ? h`<div class="pct-line">${row.weight} lb is ${pct}% of your estimated ${max} max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`
+      : h`<div class="pct-line">${row.weight} lb is ${pct}% of your ${max} lb max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`;
 
   const adjust = (state.adjusts && state.adjusts[exerciseId]) || 0;
   const chip = adjust > 0 ? h`<span class="earned">+${adjust} lb earned</span>` : '';
