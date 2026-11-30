@@ -8,6 +8,7 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
 `scripts/deploy.sh`). 293 tests. Awaiting Henry's three phone checks.
 
 ## Done
+- 2026-11-29 1.2.1: usability audit P0/P1 fixes (sticky primary always on screen, sheet animates once, stepper in view, Partial tag on Home, cardio single primary, rows tappable, started state in the exercise strip, set-numbered button labels, Skipped in History, tall-media cap); deployed
 - 2026-11-29 1.2.0: several workouts in progress at once (schema v2), exercise strip in sessions with jump-to-any, Finish workout link; deployed. Usability audit (browser-pane, 32 findings) committed; P0/P1 fixes next as 1.2.1
 - 2026-11-29 1.1.0: scrollable workout strip as the Home picker; Impeccable critique/audit applied (palette retokenized to AA contrast, figure glare fixed, real pause stills, motion table, formatting, focus states, hash routing at boot); deployed
 - 2026-11-29 1.0.1: bottom tabs, ‹ Week back control in sessions, tap feedback and motion; deployed
@@ -28,11 +29,10 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
   drop rule
 
 ## Next up
-1. Henry: install on iPhone (Safari → Share → Add to Home Screen), open once online.
-2. Phone check 1: airplane mode, cold open from the icon, Home renders.
-3. Phone check 2: start a session, check a set, lock the phone two minutes, unlock: rest reads 0:00.
-4. Phone check 3: mid-superset with 1A checked, swipe the app away, reopen: resumes on 1B with figure B.
-5. Record results here; fix anything that fails before starting the finance app.
+1. Henry: install full Xcode and run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, then a real-simulator pass can replace the browser-pane audit.
+2. Henry's phone checks on 1.2.1 (strips on both screens, any workout any time, sticky primary).
+3. Deferred from the audit: F14, F17, F20, half of F29, F31 (see usability-audit-2026-11-29.md and usability-fixes-report notes).
+4. Finance app brainstorm.
 
 ## Decisions
 - 2026-11-29 Design passes run through the Impeccable skill (.claude/skills/impeccable, Apache-2.0) with PRODUCT.md and DESIGN.md as its contract; its launcher binary is never run here, workers follow its documented fallback path.
