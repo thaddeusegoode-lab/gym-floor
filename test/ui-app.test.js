@@ -51,8 +51,12 @@ function appCss() {
   return fs.readFileSync(new URL(appCssPath, import.meta.url), 'utf-8');
 }
 
+// The body of the rule whose selector list is exactly `selector`, anchored
+// to the start of a line so `.ex-label` does not match the
+// `.ex-card.current .ex-label` rule above it.
 function rule(css, selector) {
-  const match = css.match(new RegExp(`${selector.replace(/[.#]/g, '\\$&')}\\s*\\{([^}]+)\\}`));
+  const escaped = selector.replace(/[.#]/g, '\\$&');
+  const match = css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]+)\\}`));
   assert.ok(match, `${selector} rule should exist in app.css`);
   return match[1];
 }
@@ -91,4 +95,24 @@ test('app.css: a row that is a button resets the UA chrome and fills the column 
   assert.match(block, /appearance: none/);
   assert.match(block, /width: 100%/);
   assert.match(block, /text-align: left/);
+});
+
+test('app.css: Adjust clears the 44px floor and reads at 14px (F8)', () => {
+  const block = rule(appCss(), '.lift-card .link');
+  assert.match(block, /font-size: var\(--fs-14\)/, 'the only in-session route to a wrong max');
+  const padding = /padding: (\d+)px/.exec(block);
+  assert.ok(padding && Number(padding[1]) >= 12, `12px+ of vertical padding, got ${block}`);
+  assert.match(block, /margin: -\d+px/, 'pulled back so the visual size is unchanged');
+});
+
+test('app.css: the strip label clamps instead of overflowing its card (F9)', () => {
+  const block = rule(appCss(), '.ex-label');
+  assert.match(block, /-webkit-line-clamp: 2/);
+  assert.match(block, /overflow: hidden/);
+});
+
+test('app.css: a started strip card shows its count in the reserved state slot (F10)', () => {
+  const block = rule(appCss(), '.ex-progress');
+  assert.match(block, /color: var\(--muted\)/);
+  assert.match(block, /font-variant-numeric: tabular-nums/);
 });

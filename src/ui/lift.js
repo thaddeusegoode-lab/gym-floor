@@ -259,6 +259,26 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
   </div>${raw(rowMs > 0 ? restHtml(rowMs, rowIndex) : '')}`;
 }
 
+// ---------------------------------------------------------------------------
+// F11: the primary never said which set it would log. On a lift or core
+// card the rows are numbered, so it is `Done set 2 of 4`; on a superset
+// the row carries the round and the half (`1A`), and the count is rounds,
+// not rows -- `Done 2A of 3`. The last set still hands over to
+// `Next exercise`, which is a different action.
+// ---------------------------------------------------------------------------
+function primaryLabelFor(card) {
+  const idx = activeRow(card);
+  if (idx === null) {
+    return 'Next exercise';
+  }
+  const row = card.rows[idx];
+  if (card.type === 'superset') {
+    const rounds = new Set(card.rows.map((r) => r.label.replace(/\D/g, ''))).size;
+    return `Done ${row.label} of ${rounds}`;
+  }
+  return `Done set ${row.label} of ${card.rows.length}`;
+}
+
 /**
  * Renders a lift, superset, or core card.
  *
@@ -281,7 +301,7 @@ export function renderLiftCard(state, card, { now }) {
   const howto = renderHowTo(activeExerciseId, state.ui && state.ui.exercises);
 
   const rowsHtml = card.rows.map((row, i) => rowHtml(card, row, i, now, state, cardIndex)).join('');
-  const primaryLabel = activeRow(card) !== null ? 'Done set' : 'Next exercise';
+  const primaryLabel = primaryLabelFor(card);
 
   return h`<div class="lift-card">
     ${raw(header)}

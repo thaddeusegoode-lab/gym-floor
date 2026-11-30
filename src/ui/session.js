@@ -43,8 +43,10 @@ function topbarHtml(center) {
 // decides the order.
 // ---------------------------------------------------------------------------
 
-// Two words for a lift, one for a core move: enough to tell `Barbell Bench`
-// from `Dumbbell Incline` at arm's length, short enough for a 96px card.
+// Two words, lift or core move: enough to tell `Barbell Bench` from
+// `Dumbbell Incline` at arm's length, and F9 -- one word dropped the noun
+// off `Side Plank` and `Mountain Climbers`. The 96px card clamps what
+// does not fit to two lines with an ellipsis (.ex-label).
 function firstWords(name, count) {
   return name.split(' ').slice(0, count).join(' ');
 }
@@ -58,18 +60,28 @@ function exLabel(card) {
   }
   if (card.type === 'core') {
     const core = CORE[card.exerciseIds[0]];
-    return core ? firstWords(core.name, 1) : 'Core';
+    return core ? firstWords(core.name, 2) : 'Core';
   }
   const lift = LIFTS[card.exerciseIds[0]];
   return lift ? firstWords(lift.name, 2) : 'Exercise';
 }
 
-function exStateHtml(isSkipped, isDone) {
+// How many of a card's rows are checked, as `{ checked, total }`. Cardio
+// has no rows of its own.
+function rowProgress(card) {
+  const rows = Array.isArray(card.rows) ? card.rows : [];
+  return { checked: rows.filter((r) => r.checked).length, total: rows.length };
+}
+
+function exStateHtml(isSkipped, isDone, progress) {
   if (isSkipped) {
     return h`<span class="ex-skipped">skipped</span>`;
   }
   if (isDone) {
     return h`<span class="check" aria-hidden="true">&#10003;</span>`;
+  }
+  if (progress) {
+    return h`<span class="ex-progress">${String(progress.checked)}/${String(progress.total)}</span>`;
   }
   return '';
 }
@@ -79,6 +91,11 @@ function exCardHtml(card, cardIndex, currentIndex) {
   const isCurrent = cardIndex === currentIndex;
   const isSkipped = Boolean(card.skipped);
   const isDone = !isSkipped && cardDone(card);
+
+  // F10: a card with some rows logged used to be byte-identical to one
+  // never opened, and working out of order is the strip's whole point.
+  const progress = rowProgress(card);
+  const isStarted = !isSkipped && !isDone && progress.checked > 0;
 
   // One state per card, most specific first -- the same "one fact at a
   // time" rule the week strip's cards follow.
@@ -90,15 +107,23 @@ function exCardHtml(card, cardIndex, currentIndex) {
     classes.push('skipped');
   } else if (isDone) {
     classes.push('done');
+  } else if (isStarted) {
+    classes.push('started');
   }
 
-  const stateWord = isSkipped ? '. Skipped.' : isDone ? '. Done.' : '';
+  const stateWord = isSkipped
+    ? '. Skipped.'
+    : isDone
+      ? '. Done.'
+      : isStarted
+        ? `. ${progress.checked} of ${progress.total} sets.`
+        : '';
   const ariaCurrent = isCurrent ? ' aria-current="step"' : '';
 
   return h`<button type="button" class="${classes.join(' ')}" data-card="${cardIndex}"${raw(ariaCurrent)} aria-label="Exercise ${String(cardIndex + 1)}, ${label}${stateWord}">
     <span class="workout-num">${String(cardIndex + 1)}</span>
     <span class="ex-label">${label}</span>
-    <span class="ex-state">${raw(exStateHtml(isSkipped, isDone))}</span>
+    <span class="ex-state">${raw(exStateHtml(isSkipped, isDone, isStarted ? progress : null))}</span>
   </button>`;
 }
 

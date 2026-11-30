@@ -439,3 +439,53 @@ test('revealStepperRow: scrolls the row whose stepper just opened into view', ()
   assert.equal(revealStepperRow(root, 3), false);
   assert.equal(calls.length, 1);
 });
+
+// ---------------------------------------------------------------------------
+// F11 (P1): `Done set` never said which set it would log, and with the
+// rows off screen (F1) the only cue was the `.row.active` tint you could
+// not see.
+// ---------------------------------------------------------------------------
+
+test('renderLiftCard: the primary names the set it will log', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  const bench = () => activeLive(state).cards[0];
+
+  assert.match(renderLiftCard(state, bench(), { now }), /data-primary>Done set 1 of 4</);
+
+  const after = checkRow(state, 0, 0, now);
+  assert.match(
+    renderLiftCard(after, activeLive(after).cards[0], { now }),
+    /data-primary>Done set 2 of 4</
+  );
+});
+
+test('renderLiftCard: a superset primary names the round and the half', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  // 3 rounds of two exercises: rows 1A 1B 2A 2B 3A 3B.
+  assert.match(renderLiftCard(state, activeLive(state).cards[3], { now }), /data-primary>Done 1A of 3</);
+
+  const after = checkRow(state, 3, 0, now);
+  assert.match(
+    renderLiftCard(after, activeLive(after).cards[3], { now }),
+    /data-primary>Done 1B of 3</
+  );
+});
+
+test('renderLiftCard: a core card counts its sets the same way', () => {
+  const now = Date.now();
+  const state = buildState(now);
+  assert.match(renderLiftCard(state, activeLive(state).cards[5], { now }), /data-primary>Done set 1 of 3</);
+});
+
+test('renderLiftCard: the last set still hands over to Next exercise', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  for (let i = 0; i < 4; i++) {
+    state = checkRow(state, 0, i, now);
+  }
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
+  assert.match(html, /data-primary>Next exercise</);
+  assert.ok(!html.includes('Done set'));
+});

@@ -612,6 +612,12 @@ button.ew-open {
   font-size: var(--fs-12);
   line-height: 1.2;
   color: var(--muted);
+  /* F9: two words of a name, and a name longer than the 96px card gets
+     two lines and an ellipsis rather than pushing the state slot down. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .ex-state {
@@ -631,6 +637,14 @@ button.ew-open {
 .ex-skipped {
   font-size: var(--fs-12);
   color: var(--muted);
+}
+
+/* F10: `2/4` for a card part-way through -- the fourth strip state, in the
+   state slot the 66px floor already reserved. */
+.ex-progress {
+  font-size: var(--fs-12);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Finish workout: the way out of a session worked out of order. The card
@@ -1063,20 +1077,25 @@ button.ew-open {
 }
 
 /* Inline variant: "Adjust", sitting mid-line after "· " in the percent
-   line. Padding/negative margin keep the visual size unchanged while
-   giving the tap target a comfortable ~44px-tall hit area. */
+   line. F8: it measured 37x29 at 12px -- the only in-session route to a
+   wrong max, and the app's one target under the 44px floor PRODUCT.md and
+   DESIGN both state. At 14px with 12px of padding the hit box clears 44px
+   in both directions; the negative margin keeps the line's rhythm, since
+   padding on an inline element grows the hit area without growing the
+   line box. */
 .lift-card .link {
   display: inline;
   min-height: 0;
   width: auto;
-  font: inherit;
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
   color: var(--accent-soft);
   background: none;
   border: 0;
   text-decoration: underline;
   cursor: pointer;
-  padding: 6px 2px;
-  margin: -6px -2px;
+  padding: 12px 8px;
+  margin: -12px -8px;
 }
 
 /* ---------- Cardio card (Task 11) ---------- */

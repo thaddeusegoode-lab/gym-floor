@@ -322,8 +322,65 @@ test('renderSession: the strip numbers the cards 1..8 and names each one short',
   assert.ok(exCard(html, 1).includes('Dumbbell Incline'));
   assert.ok(exCard(html, 3).includes('Superset'));
   assert.ok(exCard(html, 4).includes('Cardio'));
-  assert.ok(exCard(html, 5).includes('Plank'), 'a core move takes its first word');
+  assert.ok(exCard(html, 5).includes('Plank'), 'a core move takes two words too');
   assert.ok(exCard(html, 7).includes('>8<'), 'card 8 shows its index');
+});
+
+// ---------------------------------------------------------------------------
+// F9 (P1): `exLabel` asked for one word of a core move's name, so the
+// strip read `Side` and `Mountain` -- the noun dropped off *Side Plank*
+// and *Mountain Climbers*. Lifts already get two.
+// ---------------------------------------------------------------------------
+
+test('renderSession: a core move keeps its noun in the strip', () => {
+  const now = Date.now();
+  const html = renderSession(withCardIndex(buildState(now), 0), {});
+
+  assert.ok(exCard(html, 6).includes('Side Plank'), 'not just `Side`');
+  assert.ok(exCard(html, 7).includes('Mountain Climbers'), 'not just `Mountain`');
+});
+
+// ---------------------------------------------------------------------------
+// F10 (P1): a card with 1 of 4 sets logged was byte-identical to one never
+// opened -- and working out of order is the strip's whole point. The 66px
+// state slot was already reserved.
+// ---------------------------------------------------------------------------
+
+test('renderSession: a started card says how far in it is', () => {
+  const now = Date.now();
+  let state = checkRow(buildState(now), 0, 0, now);
+  state = withCardIndex(state, 1);
+  const html = renderSession(state, {});
+
+  const card = exCard(html, 0);
+  assert.ok(card.includes('ex-card started'), card);
+  assert.ok(card.includes('1/4'), 'the count, in the state slot');
+  assert.ok(card.includes('1 of 4 sets'), 'and in the label it is announced by');
+  assert.ok(!card.includes('done'), 'started is not done');
+  assert.ok(!exCard(html, 1).includes('started'), 'an untouched card says nothing');
+});
+
+test('renderSession: a started card that is also current keeps the current edge', () => {
+  const now = Date.now();
+  const state = withCardIndex(checkRow(buildState(now), 0, 0, now), 0);
+  const card = exCard(renderSession(state, {}), 0);
+
+  assert.ok(card.includes('current'), card);
+  assert.ok(card.includes('started'));
+  assert.ok(card.includes('1/4'));
+});
+
+test('renderSession: a fully checked card is done, not started', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  activeLive(state).cards[0].rows.forEach((_, ri) => {
+    state = checkRow(state, 0, ri, now);
+  });
+  const card = exCard(renderSession(withCardIndex(state, 1), {}), 0);
+
+  assert.ok(card.includes('ex-card done'), card);
+  assert.ok(!card.includes('started'));
+  assert.ok(!card.includes('4/4'), 'the check says it');
 });
 
 test('renderSession: exactly one ex-card is current, and it is the card on screen', () => {
