@@ -404,6 +404,13 @@ textarea:focus-visible,
   color: var(--muted);
 }
 
+/* F7: the one muted line in the headline area, when more than one workout
+   is mid-session. */
+.home-live {
+  font-size: var(--fs-14);
+  margin: -10px 0 14px;
+}
+
 .week-list {
   margin-top: 4px;
 }
@@ -421,6 +428,27 @@ textarea:focus-visible,
      the 3px left rule for next, the 1px frame for the rest. */
   border: 1px solid transparent;
   border-left: 3px solid transparent;
+}
+
+/* F6: an unfinished week row acts on its own slot, so it is a real
+   <button> and needs the UA chrome off. Its borders stay reserved by
+   `.row` above, so this adds nothing that could reflow the column. */
+button.row {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The chevron that says a row (or an Edit week row) opens something. */
+.chevron {
+  color: var(--muted);
+  font-size: var(--fs-22);
+  line-height: 1;
+  flex: 0 0 auto;
 }
 
 /* Finding 9: Edit week's open buttons need UA button chrome reset. */
@@ -1735,13 +1763,6 @@ button.ew-open {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.ew-row .chevron {
-  color: var(--muted);
-  font-size: var(--fs-22);
-  line-height: 1;
-  flex: 0 0 auto;
 }
 
 .ew-row .pill {

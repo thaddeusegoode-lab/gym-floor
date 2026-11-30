@@ -85,3 +85,10 @@ test('app.css: .btn-secondary is the outline family, never the accent (F5)', () 
   assert.match(block, /color: var\(--text\)/);
   assert.ok(!/var\(--accent\)/.test(block), 'a quiet control carries no accent');
 });
+
+test('app.css: a row that is a button resets the UA chrome and fills the column (F6)', () => {
+  const block = rule(appCss(), 'button.row');
+  assert.match(block, /appearance: none/);
+  assert.match(block, /width: 100%/);
+  assert.match(block, /text-align: left/);
+});

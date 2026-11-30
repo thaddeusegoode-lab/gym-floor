@@ -217,23 +217,72 @@ test('renderHome: no week-rail in the output', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Finding 1 (P0, kept): with a session live, a list-row tap used to call
-// startSession, which returns the state unchanged, then navigated to
-// `session` anyway -- so tapping workout 6 opened workout 4's session with
-// no message. Now the list has no taps at all -- the strip above is the
-// only picker, and it is the one that enforces the lock (tested above).
+// F6 (P1): the rows were the biggest, most thumb-natural targets on the
+// screen -- 34px numbers, full width, directly under a row of the same
+// shape that *is* the primary -- and they did nothing at all. 1.2.0 made
+// them status-only to answer "which workout" once; the audit's verdict is
+// that the shape lies either way, so they act again (the strip's action,
+// `slotTapAction`) and carry a chevron to say so. A done row is still not
+// a control: it has nothing to do.
 // ---------------------------------------------------------------------------
 
-test('renderHome: list rows are status-only -- no data-slot, and none is a <button>', () => {
+test('renderHome: a not-done row is a real button on its slot; a done row is not a control', () => {
   const html = renderHome(buildState({ live: { slotIndex: 3 } }));
   const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
 
-  const rowOpenTags = listHtml.match(/<div class="row[^"]*">/g) || [];
-  assert.equal(rowOpenTags.length, 7, `expected seven row divs, found ${rowOpenTags.length}`);
-  for (const tag of rowOpenTags) {
-    assert.ok(!tag.includes('data-slot'), `a row div should carry no data-slot: ${tag}`);
+  // Slots 0-2 are done, 3 is live (and the primary row), 4-6 are extras.
+  for (const slotIndex of [4, 5, 6]) {
+    const re = new RegExp(`<button type="button" class="row"[^>]*data-slot="${slotIndex}"`);
+    assert.match(listHtml, re, `row for slot ${slotIndex} should act`);
   }
-  assert.ok(!/<button[^>]*class="row/.test(listHtml), 'no row should be a <button>');
+
+  const doneRows = listHtml.match(/<div class="row done"[^>]*>/g) || [];
+  assert.equal(doneRows.length, 3, 'three done rows');
+  for (const tag of doneRows) {
+    assert.ok(!tag.includes('data-slot'), `a done row has nothing to do: ${tag}`);
+  }
+
+  assert.ok(listHtml.includes('class="chevron"'), 'the affordance is honest');
+});
+
+test('renderHome: a row tap and its strip card tap are the same action', () => {
+  const state = buildState();
+  const html = renderHome(state);
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+
+  const rowMatch = /<button type="button" class="row"[^>]*data-slot="(\d+)"/.exec(listHtml);
+  assert.ok(rowMatch, 'expected at least one acting row');
+  const slotIndex = Number(rowMatch[1]);
+
+  // `bindHome` delegates on [data-slot], so a row goes through exactly
+  // what the strip card goes through.
+  const next = slotTapAction(state, slotIndex, Date.now());
+  assert.notEqual(next, null);
+  assert.equal(next.activeSlot, slotIndex);
+});
+
+// ---------------------------------------------------------------------------
+// F7 (P1): with two live slots, both strip cards said `Resume` but only the
+// primary row had the button, and a live card looked identical to an
+// untouched one. F6 gives the second workout its row back; this line says
+// there is a second one to look for.
+// ---------------------------------------------------------------------------
+
+test('renderHome: two workouts in progress are counted once, in the headline area', () => {
+  const html = renderHome(buildState({ lives: { 3: { slotIndex: 3 }, 5: { slotIndex: 5 } }, activeSlot: null }));
+
+  assert.ok(html.includes('2 workouts in progress'));
+  const headIndex = html.indexOf('This week');
+  assert.ok(
+    html.indexOf('2 workouts in progress') > headIndex &&
+      html.indexOf('2 workouts in progress') < html.indexOf('week-strip'),
+    'it belongs with the headline, above the picker'
+  );
+});
+
+test('renderHome: one workout in progress says nothing extra', () => {
+  const html = renderHome(buildState({ live: { slotIndex: 3 } }));
+  assert.ok(!html.includes('workouts in progress'));
 });
 
 test('renderHome: with no live session, the list shows done checks and no lock language', () => {

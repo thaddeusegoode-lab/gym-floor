@@ -89,25 +89,29 @@ function renderCard(item, nextSlotIndex, inProgress, openSlotIndex, partialSlots
 }
 
 // ---------------------------------------------------------------------------
-// A week row. The strip above is the picker, so a row carries no action of
-// its own: no data-slot, no button, no tap handler. The one exception is
-// the primary row, which hosts the full-width Start/Resume button -- a real
-// <button>, and the one accent on Home.
+// A week row. The primary row hosts the full-width Start/Resume button --
+// a real <button>, and the one accent on Home. Every other unfinished row
+// is itself a button on its own slot (F6): they are the biggest,
+// most thumb-natural targets on the screen, sitting directly under a row
+// of the same shape that is the primary, so reading as controls and doing
+// nothing was the lie. Same action as the strip card above
+// (`slotTapAction`), plus a chevron so the affordance is honest. A done
+// row is the one that stays a plain <div>: it has nothing to do.
 //
 // A row whose workout is in progress but is not the primary says `Resume`
 // as a status, not as a second red: with up to seven workouts open at once,
 // the One Voice Rule means one of them gets the button and the rest get a
 // word.
 // ---------------------------------------------------------------------------
-function rowStatusHtml(item, isInProgress, isPartial) {
+function rowStatusWord(item, isInProgress, isPartial) {
   if (item.done) {
-    return h`<span class="row-status"><span class="check" aria-hidden="true">&#10003;</span></span>`;
+    return h`<span class="check" aria-hidden="true">&#10003;</span>`;
   }
   if (isInProgress) {
-    return h`<span class="row-status"><span class="wk-resume">Resume</span></span>`;
+    return h`<span class="wk-resume">Resume</span>`;
   }
   if (isPartial) {
-    return h`<span class="row-status"><span class="wk-partial">Partial</span></span>`;
+    return h`<span class="wk-partial">Partial</span>`;
   }
   return '';
 }
@@ -128,15 +132,25 @@ function renderRow(item, primarySlotIndex, inProgress, partialSlots) {
     </div>`;
   }
 
-  const classes = ['row'];
+  const word = rowStatusWord(item, isInProgress, isPartial);
+
   if (item.done) {
-    classes.push('done');
+    return h`<div class="row done">
+      ${raw(left)}
+      <span class="row-status">${raw(word)}</span>
+    </div>`;
   }
 
-  return h`<div class="${classes.join(' ')}">
+  const label = isInProgress
+    ? `Resume workout ${item.n}, ${groups}`
+    : isPartial
+      ? `Open workout ${item.n}, ${groups}. Saved as partial.`
+      : `Open workout ${item.n}, ${groups}`;
+
+  return h`<button type="button" class="row" data-slot="${item.slotIndex}" aria-label="${label}">
     ${raw(left)}
-    ${raw(rowStatusHtml(item, isInProgress, isPartial))}
-  </div>`;
+    <span class="row-status">${raw(word)}<span class="chevron" aria-hidden="true">&rsaquo;</span></span>
+  </button>`;
 }
 
 /**
@@ -212,6 +226,13 @@ export function renderHome(state, params = {}) {
   const recRows = rows.filter((row) => row.tier === 'rec');
   const extraRows = rows.filter((row) => row.tier !== 'rec');
 
+  // F7: one in-progress workout is the Resume button; several need saying
+  // out loud, because the picker only ever shows ~2.6 of the seven cards.
+  const liveLine =
+    inProgress.size > 1
+      ? h`<div class="home-live muted">${String(inProgress.size)} workouts in progress</div>`
+      : '';
+
   const recHtml = recRows
     .map((row) => renderRow(row, primarySlotIndex, inProgress, partialSlots))
     .join('');
@@ -226,6 +247,7 @@ export function renderHome(state, params = {}) {
     <div class="screen-home">
       <div class="home-top">WEEK ${weekN === null ? '–' : String(weekN)} &middot; ${String(done)} OF ${String(total)} RECOMMENDED</div>
       <h1 class="home-head">This week</h1>
+      ${raw(liveLine)}
       <div class="week-strip" role="group" aria-label="Workouts">${raw(stripHtml)}</div>
       <div class="week-list">
         <div class="label label--tight">RECOMMENDED</div>
