@@ -1,7 +1,7 @@
 import { PAIRINGS, LIFTS, CORE_POOL, CARDIO, PROGRAM_VERSION } from './program.js';
 import { workingWeight } from './percent.js';
 import { resolveMax } from './maxes.js';
-import { ensureWeek } from './week.js';
+import { ensureWeek, weekKey } from './week.js';
 import { applyProgression } from './progression.js';
 
 const REST_MS = 90000;
@@ -757,6 +757,40 @@ function tallyCards(cards) {
     }
   }
   return { sets, lbMoved };
+}
+
+/**
+ * The status of the most recent session logged against `slotIndex` in the
+ * week `state.week.key` names: `'done'`, `'partial'`, or null when nothing
+ * was logged there this week.
+ *
+ * F4: a session saved as partial clears `lives` and deliberately never
+ * sets the slot's `doneSessionId`, so Home had nothing left to read and
+ * said the slot was untouched -- `Open workout 3`, counter unchanged,
+ * tapping it starting over. `done`/`live` were the only two slot states;
+ * this is the third, derived rather than stored (the session records are
+ * already the truth, and `ensureWeek`'s Monday reset drops last week's
+ * partials on its own because they are keyed by week).
+ *
+ * @param {object} state
+ * @param {number} slotIndex
+ * @returns {'done'|'partial'|null}
+ */
+export function lastStatusForSlot(state, slotIndex) {
+  const key = state.week && state.week.key;
+  let status = null;
+  for (const session of state.sessions || []) {
+    if (session.slotIndex !== slotIndex) {
+      continue;
+    }
+    const at = session.endedAt === undefined ? session.startedAt : session.endedAt;
+    if (key && weekKey(new Date(at)) !== key) {
+      continue;
+    }
+    // `sessions` is append-only, so the last match is the latest.
+    status = session.status === 'partial' ? 'partial' : 'done';
+  }
+  return status;
 }
 
 /**

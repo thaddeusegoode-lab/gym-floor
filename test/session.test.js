@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PAIRINGS, LIFTS, CORE_POOL, CARDIO } from '../src/program.js';
 import { workingWeight } from '../src/percent.js';
-import { weekKey } from '../src/week.js';
+import { weekKey, ensureWeek } from '../src/week.js';
 import { defaultState } from '../src/schema.js';
 import { setMax } from '../src/maxes.js';
 import {
@@ -29,6 +29,7 @@ import {
   activeLive,
   leaveSession,
   jumpTo,
+  lastStatusForSlot,
 } from '../src/session.js';
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -1091,4 +1092,66 @@ test('recomputeRows: only the open session is repriced', () => {
   const next = recomputeRows(setMax(state, 'barbell-bench-press', 305), 'barbell-bench-press');
 
   assert.equal(next.lives[3], slot3Before, 'the backgrounded session keeps its weights');
+});
+
+// ---------------------------------------------------------------------------
+// lastStatusForSlot (F4): a session saved as partial clears `lives` and
+// never sets `doneSessionId`, so Home had nothing to read and said the
+// slot was untouched -- "Open workout 3", counter unchanged. This is the
+// third state, derived from the week's own session records.
+// ---------------------------------------------------------------------------
+
+test('lastStatusForSlot: null for a slot with nothing logged this week', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  assert.equal(lastStatusForSlot(state, 3), null);
+  assert.equal(lastStatusForSlot(state, 0), null);
+});
+
+test('lastStatusForSlot: partial after a session saved as partial, and only for that slot', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkRow(state, 0, 0, NOW);
+  state = finishSession(state, NOW + 2000);
+
+  assert.equal(state.sessions[0].status, 'partial');
+  assert.equal(lastStatusForSlot(state, 3), 'partial');
+  assert.equal(lastStatusForSlot(state, 4), null, 'another slot is untouched');
+  assert.equal(state.week.slots[3].doneSessionId, null, 'a partial never marks the slot done');
+});
+
+test('lastStatusForSlot: done once the slot is finished properly', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkEveryRow(state);
+  state = finishCardio(state, NOW + 1000);
+  state = finishSession(state, NOW + 2000);
+
+  assert.equal(lastStatusForSlot(state, 3), 'done');
+});
+
+test('lastStatusForSlot: the most recent session this week wins', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = checkRow(state, 0, 0, NOW);
+  state = finishSession(state, NOW + 2000);
+  assert.equal(lastStatusForSlot(state, 3), 'partial');
+
+  // Back to the same slot later the same week, finished properly.
+  state = startSession(state, 3, NOW + 3000);
+  state = checkEveryRow(state);
+  state = finishCardio(state, NOW + 4000);
+  state = finishSession(state, NOW + 5000);
+
+  assert.equal(state.sessions.length, 2);
+  assert.equal(lastStatusForSlot(state, 3), 'done', 'the later record is the one Home shows');
+});
+
+test('lastStatusForSlot: last week\'s partial does not follow the slot into this week', () => {
+  const lastWeek = NOW - 7 * 86400000;
+  let state = startSession(defaultState(new Date(lastWeek)), 3, lastWeek);
+  state = checkRow(state, 0, 0, lastWeek);
+  state = finishSession(state, lastWeek + 2000);
+  assert.equal(lastStatusForSlot(state, 3), 'partial');
+
+  // Monday rolls the week over: the slate is clean again.
+  const rolled = ensureWeek(state, new Date(NOW));
+  assert.notEqual(rolled.week.key, weekKey(new Date(lastWeek)));
+  assert.equal(lastStatusForSlot(rolled, 3), null);
 });

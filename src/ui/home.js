@@ -1,5 +1,5 @@
 import { orderedWeek, nextUp, summary } from '../week.js';
-import { activeLive, startSession } from '../session.js';
+import { activeLive, lastStatusForSlot, startSession } from '../session.js';
 import { h, raw, on } from './dom.js';
 
 // ---------------------------------------------------------------------------
@@ -31,12 +31,17 @@ function wordsHtml(pairing) {
 //
 // Finding 12: a card shows one fact, not three.
 // ---------------------------------------------------------------------------
-function cardStatusHtml(item, isInProgress) {
+function cardStatusHtml(item, isInProgress, isPartial) {
   if (isInProgress) {
     return h`<span class="wk-resume">Resume</span>`;
   }
   if (item.done) {
     return h`<span class="check" aria-hidden="true">&#10003;</span>`;
+  }
+  // F4: a session saved as partial used to leave no trace here at all.
+  // More specific than EXTRA, which is only a tier.
+  if (isPartial) {
+    return h`<span class="wk-partial">Partial</span>`;
   }
   if (item.tier !== 'rec') {
     return h`<span class="wk-extra">EXTRA</span>`;
@@ -44,11 +49,12 @@ function cardStatusHtml(item, isInProgress) {
   return '';
 }
 
-function renderCard(item, nextSlotIndex, inProgress, openSlotIndex) {
+function renderCard(item, nextSlotIndex, inProgress, openSlotIndex, partialSlots) {
   const isInProgress = inProgress.has(item.slotIndex);
   const isDone = item.done;
+  const isPartial = !isDone && !isInProgress && partialSlots.has(item.slotIndex);
   const words = wordsHtml(item.pairing);
-  const status = cardStatusHtml(item, isInProgress);
+  const status = cardStatusHtml(item, isInProgress, isPartial);
   const groups = item.pairing.groups.join(' and ');
 
   const classes = ['wk-card'];
@@ -71,7 +77,9 @@ function renderCard(item, nextSlotIndex, inProgress, openSlotIndex) {
     ? `Resume workout ${item.n}, ${groups}`
     : isDone
       ? `Workout ${item.n}, ${groups}. Done.`
-      : `Open workout ${item.n}, ${groups}`;
+      : isPartial
+        ? `Open workout ${item.n}, ${groups}. Saved as partial.`
+        : `Open workout ${item.n}, ${groups}`;
 
   return h`<button type="button" class="${classes.join(' ')}"${raw(dataSlot)}${raw(ariaDisabled)} aria-label="${ariaLabel}">
     <span class="workout-num">${String(item.n)}</span>
@@ -91,18 +99,22 @@ function renderCard(item, nextSlotIndex, inProgress, openSlotIndex) {
 // the One Voice Rule means one of them gets the button and the rest get a
 // word.
 // ---------------------------------------------------------------------------
-function rowStatusHtml(item, isInProgress) {
+function rowStatusHtml(item, isInProgress, isPartial) {
   if (item.done) {
     return h`<span class="row-status"><span class="check" aria-hidden="true">&#10003;</span></span>`;
   }
   if (isInProgress) {
     return h`<span class="row-status"><span class="wk-resume">Resume</span></span>`;
   }
+  if (isPartial) {
+    return h`<span class="row-status"><span class="wk-partial">Partial</span></span>`;
+  }
   return '';
 }
 
-function renderRow(item, primarySlotIndex, inProgress) {
+function renderRow(item, primarySlotIndex, inProgress, partialSlots) {
   const isInProgress = inProgress.has(item.slotIndex);
+  const isPartial = !item.done && !isInProgress && partialSlots.has(item.slotIndex);
   const isPrimary = !item.done && item.slotIndex === primarySlotIndex;
   const words = wordsHtml(item.pairing);
   const groups = item.pairing.groups.join(' and ');
@@ -123,7 +135,7 @@ function renderRow(item, primarySlotIndex, inProgress) {
 
   return h`<div class="${classes.join(' ')}">
     ${raw(left)}
-    ${raw(rowStatusHtml(item, isInProgress))}
+    ${raw(rowStatusHtml(item, isInProgress, isPartial))}
   </div>`;
 }
 
@@ -136,6 +148,25 @@ function renderRow(item, primarySlotIndex, inProgress) {
  */
 export function inProgressSlots(state) {
   return new Set(Object.keys(state.lives || {}).map(Number));
+}
+
+/**
+ * The slotIndexes whose most recent session this week was saved as
+ * partial, as a Set of numbers (F4). Read off the session records through
+ * `lastStatusForSlot`, so last week's partials drop out with the week.
+ *
+ * @param {object} state
+ * @param {object[]} rows - orderedWeek(state.week.slots)
+ * @returns {Set<number>}
+ */
+export function partialSlotsFor(state, rows) {
+  const partial = new Set();
+  for (const row of rows) {
+    if (lastStatusForSlot(state, row.slotIndex) === 'partial') {
+      partial.add(row.slotIndex);
+    }
+  }
+  return partial;
 }
 
 /**
@@ -176,14 +207,19 @@ export function renderHome(state, params = {}) {
   const open = activeLive(state);
   const openSlotIndex = open ? open.slotIndex : null;
   const primarySlotIndex = primarySlot(state, rows, inProgress);
+  const partialSlots = partialSlotsFor(state, rows);
 
   const recRows = rows.filter((row) => row.tier === 'rec');
   const extraRows = rows.filter((row) => row.tier !== 'rec');
 
-  const recHtml = recRows.map((row) => renderRow(row, primarySlotIndex, inProgress)).join('');
-  const extraHtml = extraRows.map((row) => renderRow(row, primarySlotIndex, inProgress)).join('');
+  const recHtml = recRows
+    .map((row) => renderRow(row, primarySlotIndex, inProgress, partialSlots))
+    .join('');
+  const extraHtml = extraRows
+    .map((row) => renderRow(row, primarySlotIndex, inProgress, partialSlots))
+    .join('');
   const stripHtml = rows
-    .map((row) => renderCard(row, nextSlotIndex, inProgress, openSlotIndex))
+    .map((row) => renderCard(row, nextSlotIndex, inProgress, openSlotIndex, partialSlots))
     .join('');
 
   return h`

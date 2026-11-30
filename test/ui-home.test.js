@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { defaultState } from '../src/schema.js';
 import { ensureWeek } from '../src/week.js';
 import { renderHome, slotTapAction } from '../src/ui/home.js';
+import {
+  startSession,
+  checkRow,
+  finishSession,
+  summaryFromSession,
+} from '../src/session.js';
 
 // Builds a default state anchored to Nov 27 2026 (week 2026-W48, 4 rec + 3
 // extra slots), with slots 0-2 (the first three rec slots) marked done.
@@ -491,4 +497,83 @@ test('no `locked` state or "In another workout" copy survives in the UI source',
     assert.ok(!code.includes('locked'), `${file} still carries a locked state`);
     assert.ok(!code.includes('In another workout'), `${file} still carries the lock copy`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// F4 (P0): a session saved as partial vanished from Home. The slot shows a
+// muted `Partial` tag on its strip card and its row, stays tappable (the
+// tap starts a fresh session), and the recommended counter is unchanged --
+// a partial is not a done workout.
+// ---------------------------------------------------------------------------
+
+// A partial session record for `slotIndex`, dated inside week 2026-W48.
+function partialSession(slotIndex, id = 'p1') {
+  const at = new Date(2026, 10, 27, 12).getTime();
+  return {
+    id,
+    startedAt: at,
+    endedAt: at + 900000,
+    pairingId: 'chest-triceps',
+    slotIndex,
+    status: 'partial',
+    cards: [],
+    sets: [],
+    cardio: { machine: 'treadmill', minutes: 0 },
+  };
+}
+
+function withSessions(state, sessions) {
+  return { ...state, sessions };
+}
+
+test('renderHome: a slot whose last session this week was partial says so, on the card and the row', () => {
+  const state = withSessions(buildState(), [partialSession(4)]);
+  const html = renderHome(state);
+  const stripHtml = html.slice(html.indexOf('week-strip'), html.indexOf('week-list'));
+  const listHtml = html.slice(html.indexOf('week-list'), html.indexOf('week-foot'));
+
+  assert.ok(stripHtml.includes('wk-partial'), 'the strip card carries the partial tag');
+  assert.ok(listHtml.includes('wk-partial'), 'so does the row');
+  assert.equal((html.match(/Partial</g) || []).length, 2, 'said once per place, not more');
+  assert.ok(html.includes(`data-slot="4"`), 'and the slot stays tappable');
+  assert.ok(html.includes('3 OF 4 RECOMMENDED'), 'a partial is not a done workout');
+});
+
+test('renderHome: a partial slot is still startable -- the tap builds a fresh session', () => {
+  const state = withSessions(buildState(), [partialSession(4)]);
+  const next = slotTapAction(state, 4, Date.now());
+  assert.notEqual(next, null);
+  assert.equal(next.activeSlot, 4);
+  assert.ok(next.lives[4], 'a new session waits on the slot');
+});
+
+test('renderHome: in progress beats partial -- one fact per card', () => {
+  const state = withSessions(buildState({ live: { slotIndex: 4 } }), [partialSession(4)]);
+  const html = renderHome(state);
+  assert.ok(!html.includes('wk-partial'), 'a workout in progress says Resume, not Partial');
+  assert.ok(html.includes('Resume'));
+});
+
+test('renderHome: a done slot never reads partial, whatever it logged earlier', () => {
+  const state = withSessions(buildState(), [partialSession(0)]);
+  const html = renderHome(state);
+  assert.ok(!html.includes('wk-partial'), 'slot 0 is done this week');
+});
+
+test('renderHome: the Done screen\'s "Saved as partial" leads back to a Home that says so', () => {
+  const now = new Date(2026, 10, 27, 12).getTime();
+  let state = defaultState();
+  state = ensureWeek(state, new Date(now));
+  state = startSession(state, 4, now);
+  state = checkRow(state, 0, 0, now);
+  // What `Back to home` leaves behind: the session closed as partial, the
+  // live session gone, nothing marked done.
+  state = finishSession(state, now + 900000);
+
+  assert.equal(state.sessions.at(-1).status, 'partial');
+  assert.equal(summaryFromSession(state.sessions.at(-1)).status, 'partial');
+
+  const html = renderHome(state);
+  assert.ok(html.includes('wk-partial'), 'Home carries the partial through');
+  assert.ok(html.includes('data-slot="4"'), 'and the workout is still reachable');
 });

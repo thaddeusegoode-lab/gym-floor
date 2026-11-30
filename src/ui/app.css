@@ -395,6 +395,15 @@ textarea:focus-visible,
   color: var(--muted);
 }
 
+/* F4: the third slot state. A session saved as partial clears the live
+   session and deliberately never marks the slot done, so Home used to
+   assert the workout had never been touched. Same muted voice as EXTRA
+   and `Resume`: it is a status, and the slot is still a control. */
+.wk-partial {
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+
 .week-list {
   margin-top: 4px;
 }
