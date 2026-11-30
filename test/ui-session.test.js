@@ -451,3 +451,73 @@ test('renderSession: the cardio card keeps its controls in one sticky band', () 
   assert.ok(band.includes('data-skip'), 'and the quiet skip link');
   assert.equal((html.match(/class="card-primary"/g) || []).length, 1);
 });
+
+// ---------------------------------------------------------------------------
+// F5 (P1): once >= 5 min was banked, `Done` un-hid directly under
+// `Start`/`Pause` -- two `.btn-primary` slabs, both #C9454E, both 64px
+// full width, 10px apart, nothing saying which was next. The One Voice
+// Rule says red is the thing to do next, and that is `Done`; the timer
+// control drops to the outline family. F19: a paused timer says `Resume`.
+// ---------------------------------------------------------------------------
+
+function cardioCardAt(state, patch) {
+  return withCardioCard(withCardIndex(state, 4), patch);
+}
+
+// `Done` ships in the markup `hidden` so the 1s tick can reveal it, so
+// "how many reds are on screen" means the visible ones.
+function visiblePrimaries(html) {
+  const shown = html.replace(/<button[^>]*\shidden[^>]*>[\s\S]*?<\/button>/g, '');
+  return (shown.match(/class="btn-primary"/g) || []).length;
+}
+
+test('renderSession: before five minutes the timer control is the one primary', () => {
+  const now = Date.now();
+  const html = renderSession(cardioCardAt(buildState(now), { cardioStartedAt: now - 60000 }), {});
+
+  assert.equal(visiblePrimaries(html), 1, 'one red on the screen');
+  assert.match(html, /class="btn-primary" data-primary>Pause</);
+  assert.ok(html.includes('data-done hidden'), 'Done is not earned yet');
+});
+
+test('renderSession: once Done is earned it is the only primary and the timer goes quiet', () => {
+  const now = Date.now();
+  const html = renderSession(cardioCardAt(buildState(now), { cardioStartedAt: now - 6 * 60000 }), {});
+
+  assert.match(html, /class="btn-secondary" data-primary>Pause</, 'Pause is a quiet control now');
+  assert.match(html, /class="btn-primary" data-done>Done</);
+  assert.equal(visiblePrimaries(html), 1, 'still one red');
+});
+
+test('renderSession: a paused cardio says Resume, not Start', () => {
+  const now = Date.now();
+  const paused = cardioCardAt(buildState(now), { cardioStartedAt: null, cardioElapsedMs: 120000 });
+  assert.match(renderSession(paused, {}), /data-primary>Resume</);
+
+  const untouched = cardioCardAt(buildState(now), { cardioStartedAt: null, cardioElapsedMs: 0 });
+  assert.match(renderSession(untouched, {}), /data-primary>Start</);
+});
+
+test('patchCardioClock: crossing five minutes demotes the timer control in place', () => {
+  const now = Date.now();
+  const card = { type: 'cardio', machine: 'treadmill', cardioStartedAt: now - 6 * 60000, cardioElapsedMs: 0, cardioDone: false };
+
+  const classes = new Set(['btn-primary']);
+  const timer = {
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
+    },
+  };
+  const root = fakePatchRoot({
+    '.cardio-clock': { textContent: '' },
+    '[data-done]': { hidden: true },
+    '[data-primary]': timer,
+  });
+
+  patchCardioClock(root, card, now);
+
+  assert.ok(!classes.has('btn-primary'), 'the timer stops being the accent');
+  assert.ok(classes.has('btn-secondary'), 'and joins the outline family');
+});

@@ -77,3 +77,11 @@ test('app.css: a set row wraps its stepper inside its own box and keeps clear of
   assert.match(rule(css, '.lift-card .row'), /scroll-margin-bottom/);
   assert.match(rule(css, '.lift-card .stepper'), /flex: 0 0 100%/);
 });
+
+test('app.css: .btn-secondary is the outline family, never the accent (F5)', () => {
+  const block = rule(appCss(), '.btn-secondary');
+  assert.match(block, /background: var\(--surface-2\)/);
+  assert.match(block, /border: 1px solid var\(--border-strong\)/);
+  assert.match(block, /color: var\(--text\)/);
+  assert.ok(!/var\(--accent\)/.test(block), 'a quiet control carries no accent');
+});

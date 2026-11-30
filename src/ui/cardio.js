@@ -46,9 +46,18 @@ export function patchCardioClock(root, card, now) {
   if (clock) {
     clock.textContent = format(remainingMsFor(card, now));
   }
+  const earned = doneEnabledFor(card, now);
   const done = root.querySelector('[data-done]');
   if (done) {
-    done.hidden = !doneEnabledFor(card, now);
+    done.hidden = !earned;
+  }
+  // F5: revealing `Done` hands it the accent, so the timer control goes
+  // quiet in the same tick -- two 64px red slabs 10px apart said nothing
+  // about which one was next.
+  const timer = root.querySelector('[data-primary]');
+  if (timer && timer.classList) {
+    timer.classList.toggle('btn-primary', !earned);
+    timer.classList.toggle('btn-secondary', earned);
   }
 }
 
@@ -109,12 +118,19 @@ function thenCoreHtml(state) {
 export function renderCardio(state, card, { now }) {
   const remainingMs = remainingMsFor(card, now);
   const running = card.cardioStartedAt !== null;
-  const primaryLabel = running ? 'Pause' : 'Start';
+  // F19: a paused timer used to be indistinguishable from one never
+  // started except by the frozen clock.
+  const timerLabel = running ? 'Pause' : card.cardioElapsedMs > 0 ? 'Resume' : 'Start';
 
   // `Done` is always in the markup, `hidden` until it is earned, so the 1s
   // tick can reveal it with `patchCardioClock` instead of re-rendering.
-  const hiddenAttr = doneEnabledFor(card, now) ? '' : ' hidden';
+  const earned = doneEnabledFor(card, now);
+  const hiddenAttr = earned ? '' : ' hidden';
   const doneHtml = h`<button type="button" class="btn-primary" data-done${raw(hiddenAttr)}>Done</button>`;
+
+  // F5: one red per session screen, and red means the next thing to do.
+  // Before five minutes that is the timer; after it, `Done`.
+  const timerClass = earned ? 'btn-secondary' : 'btn-primary';
 
   // Same shape as every other card in the session: 34px name, tag line,
   // a 1:1 well, the last-time line, then the controls. A treadmill has no
@@ -128,7 +144,7 @@ export function renderCardio(state, card, { now }) {
     <div class="machine-chips">${raw(chipsHtml(card))}</div>
     ${raw(thenCoreHtml(state))}
     <div class="card-primary">
-      <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
+      <button type="button" class="${raw(timerClass)}" data-primary>${timerLabel}</button>
       ${raw(doneHtml)}
       <button type="button" class="link-block" data-skip>Skip exercise</button>
     </div>

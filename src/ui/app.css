@@ -1125,6 +1125,24 @@ button.ew-open {
   font-variant-numeric: tabular-nums;
 }
 
+/* F5: with `Done` earned, the timer control is no longer the next thing to
+   do, so it drops out of the accent and into DESIGN's outline family --
+   one boundary colour, >=44px, Condensed 600 14px. It is the only
+   secondary full-width button in the app. */
+.btn-secondary {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+
+.cardio-card .btn-secondary + .btn-primary,
 .cardio-card .btn-primary + .btn-primary {
   margin-top: 10px;
 }
