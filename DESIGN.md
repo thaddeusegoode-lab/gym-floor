@@ -201,6 +201,24 @@ there is nothing yet to switch to or return from. Reopened later from
 Maxes (`setupDone` true) it gets both: the tab bar, and a `‹ Maxes` top
 bar matching the redo-setup flow's own.
 
+### Resets (1.4.0)
+
+Five screens, one control each (Session carries two). Home's `Reset week`
+sits under the list, above `Week resets Monday.` -- hidden on a week
+nothing has touched yet (no done slot, nothing in progress), since there
+is nothing to discard. Edit week's `Reset to default week` sits under the
+seven rows. Maxes' `Reset to starting weights` is danger-toned, sits at
+the bottom of the list, and (once it fires) hands off to the Starting
+weights screen the same way a fresh install does. Session's
+`Restart exercise` (`Restart cardio` on the cardio card) rides the card's
+own sticky band next to `Skip exercise`, the two quiet links sharing one
+line with a middle-dot separator so the band's height never changes; a
+small muted danger-tone `Restart workout` sits under the exercise strip,
+above every card type, since it applies the same way whichever one is
+current. History's `Clear history` is danger-toned, at the very bottom,
+under a muted `Export first if you want a copy.` -- the one screen where
+what a reset discards has no other copy anywhere in the app.
+
 ### One picker per screen, and nothing locked
 
 Home asks "which workout" **once**. The `week-strip` under the "This week"
@@ -313,6 +331,18 @@ a hue change on a label alone.
   It is a `<button aria-pressed>`: the pause control. Every figure ships twice,
   as the animation and a still first frame; `<picture media="(prefers-reduced-motion: reduce)">`
   and Pause both swap to the still, because CSS cannot stop an animated WebP.
+- **Two-tap confirm** (Home, Edit week, Maxes, Session, History — 1.4.0): the
+  control behind every destructive or week-altering action, standing in for
+  the confirm dialog PRODUCT.md already bans from a session. One borderless
+  `<button>`, ≥44px, quiet `--muted` text by default. A first tap relabels it
+  to say what a second tap does (`Reset week` → `Tap again to reset the
+  week`); a second tap on the *same* control within 4s fires the action and
+  clears the label. Anything else — a tap elsewhere, or 4s of nothing —
+  disarms it silently: no dialog, no toast, nothing to dismiss. `danger` tone
+  (Maxes' reset, Session's `Restart workout`, History's `Clear history`)
+  colours the text `--accent-soft`, never a fill: the Two-Token Red rule
+  holds, and the screen's own primary stays the only accent block. Arming one
+  disarms whatever else was armed on the same screen.
 
 ### Motion
 
