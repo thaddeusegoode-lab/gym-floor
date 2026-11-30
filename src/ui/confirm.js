@@ -31,8 +31,61 @@ function armState(state, id, now) {
   return { ...state, ui: { ...(state.ui || {}), twotap: { id, at: now } } };
 }
 
-function disarmState(state) {
+/**
+ * Clears whatever is armed. Exported so `app.js`'s render-loop disarm (see
+ * `nextArmState`) and `bindTwoTap`'s own 4s timeout both produce the exact
+ * same state shape rather than two slightly different inline object
+ * literals drifting apart later.
+ *
+ * @param {object} state
+ * @returns {object}
+ */
+export function disarmState(state) {
   return { ...state, ui: { ...(state.ui || {}), twotap: null } };
+}
+
+/**
+ * The pure decision behind `app.js`'s render-loop disarm. `bindTwoTap`
+ * used to rely on registering an "any other tap disarms" listener last,
+ * which never ran for a click whose own handler already re-rendered the
+ * screen (a synchronous `store.set` that calls `offAll(root)` before this
+ * listener's turn): the armed state then survived onto whatever rendered
+ * next. This replaces that listener-order bet with one every render makes
+ * for itself:
+ *
+ * - No arm in state at all (`twotap` is absent): 'none' -- nothing is
+ *   armed, so there is no record to keep either.
+ * - An arm whose `at` is not the one on record (a fresh arm -- the record
+ *   is empty, or it is for an earlier arm entirely): 'arm'. This is the
+ *   render the arm itself produced; note it down.
+ * - The same arm as on record, and this render's `seq` is later than the
+ *   one recorded: 'disarm'. Nothing about `twotap` changed, so some other
+ *   action caused this render -- exactly the tap that used to slip past
+ *   the old listener.
+ * - The same arm as on record, and `seq` is not later (this is the
+ *   arming render itself evaluating its own just-written record, or a
+ *   stale re-check): 'keep'.
+ *
+ * @param {object} opts
+ * @param {{id: string, at: number}|null|undefined} opts.twotap
+ * @param {{at: number, seq: number}|null} opts.record - the arm last
+ *   recorded by a previous render, or null if none is on record.
+ * @param {number} opts.seq - this render's sequence number (a counter the
+ *   caller increments once per render, so comparisons are by render, not
+ *   by wall-clock time).
+ * @returns {{ action: 'arm'|'keep'|'disarm'|'none', record: {at: number, seq: number}|null }}
+ */
+export function nextArmState({ twotap, record, seq }) {
+  if (!twotap) {
+    return { action: 'none', record: null };
+  }
+  if (!record || record.at !== twotap.at) {
+    return { action: 'arm', record: { at: twotap.at, seq } };
+  }
+  if (seq > record.seq) {
+    return { action: 'disarm', record: null };
+  }
+  return { action: 'keep', record };
 }
 
 /**
@@ -82,18 +135,24 @@ export function renderTwoTap({ id, label, confirmLabel, armed, tone = 'quiet' })
  * Wires every `[data-twotap]` control under `root` to the shared arm/fire/
  * disarm behaviour: a first tap arms (`store.set`, `ui.twotap = { id, at }`),
  * a second tap on the same one within 4s calls `handlers[id](state)` and
- * clears the arm, and any other tap (a different control, or anywhere
- * else on the screen) disarms immediately. A 4s timeout backs that up --
- * one `setTimeout` per arm, cleared and replaced on every rebind via
- * `root.__twotapTimer`, mirroring `src/ui/lift.js`'s `root.__tick` --
- * so a control that is simply left alone still reverts its label without
- * another tap.
+ * clears the arm. A 4s timeout backs that up -- one `setTimeout` per arm,
+ * cleared and replaced on every rebind via `root.__twotapTimer`, mirroring
+ * `src/ui/lift.js`'s `root.__tick` -- so a control that is simply left
+ * alone still reverts its label without another tap, by going through the
+ * same `disarmState`.
  *
- * Call this once per screen, after every other `on(root, ...)` binding:
- * registered last, a tap that performs its own action (and so re-renders
- * the screen) completes that action before this listener would otherwise
- * also run; `isArmed`'s own 4s window is what guarantees the control never
- * reads as armed past its moment either way.
+ * Call this once per screen, after every other `on(root, ...)` binding.
+ * Previously the "any other tap disarms" branch below, registered last,
+ * was *the* correctness guarantee: a tap that performed its own action
+ * re-rendered the screen (a synchronous `store.set` that calls
+ * `offAll(root)`), which could remove this very listener before its turn
+ * came for that same click -- so the disarm never ran and the arm
+ * survived onto whatever rendered next. It is still registered last as a
+ * fast path (no need to wait for a render round-trip to clear an
+ * unrelated tap), but correctness no longer depends on it: `app.js`'s
+ * `renderCurrent` now disarms on the render itself, via the pure
+ * `nextArmState` above, so the old listener-order race cannot resurface
+ * it even when this branch does not run for a given click.
  *
  * @param {Element} root
  * @param {object} store

@@ -376,6 +376,80 @@ test('bindMaxes: opening via { slug, returnTo } nav params does not double-bind 
 });
 
 // ---------------------------------------------------------------------------
+// Regression (reviewer's Minor on the render-loop disarm fix): the
+// `reset-maxes` two-tap handler, wired inline inside `bindMaxes`, both
+// resets the maxes and sends `nav.go('setup')` -- locked in here through
+// the real `bindTwoTap`/`twoTapAction` wiring (arm, then fire), not a
+// hand-rolled copy of the inline handler, so a later edit to either half
+// of it fails this test rather than drifting unnoticed.
+// ---------------------------------------------------------------------------
+
+function matchesTwotapSelector(node, selector) {
+  if (selector === '*') return true;
+  const m = /^\[data-([a-z-]+)\]$/.exec(selector);
+  if (!m) return false;
+  const key = m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  return Boolean(node.dataset) && Object.prototype.hasOwnProperty.call(node.dataset, key);
+}
+
+function makeTwotapElement({ dataset = {}, parent = null } = {}) {
+  const el = { dataset, parentElement: parent };
+  el.closest = (selector) => {
+    let node = el;
+    while (node) {
+      if (matchesTwotapSelector(node, selector)) return node;
+      node = node.parentElement;
+    }
+    return null;
+  };
+  return el;
+}
+
+function twotapRoot() {
+  const handlers = {};
+  return {
+    addEventListener(ev, fn) {
+      (handlers[ev] = handlers[ev] || []).push(fn);
+    },
+    removeEventListener(ev, fn) {
+      handlers[ev] = (handlers[ev] || []).filter((f) => f !== fn);
+    },
+    contains: () => true,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    click(el) {
+      (handlers.click || []).forEach((fn) => fn({ target: el }));
+    },
+  };
+}
+
+test('bindMaxes: the reset-maxes two-tap, once fired, resets maxes/setupDone and calls nav.go("setup")', () => {
+  const store = createStore(buildState(), { storage: fakeStorage() });
+  const root = twotapRoot();
+  const calls = [];
+  const nav = { current: { screen: 'maxes', params: {} }, go: (screen) => calls.push(screen) };
+  const button = makeTwotapElement({ dataset: { twotap: 'reset-maxes' } });
+
+  bindMaxes(root, store, nav);
+  root.click(button); // arms
+  root.click(button); // fires through twoTapAction
+
+  assert.deepEqual(calls, ['setup'], 'nav.go was called with "setup"');
+
+  const next = store.get();
+  assert.equal(next.setupDone, false, 'setupDone drops back to false');
+  // Compared field-by-field rather than a deepEqual against a second
+  // `defaultState()` call: both stamp `setAt` with the real wall clock at
+  // call time, a millisecond apart, which made this assertion flaky.
+  const seeded = defaultState().maxes;
+  assert.deepEqual(Object.keys(next.maxes).sort(), Object.keys(seeded).sort(), 'same lifts as the seeded defaults');
+  for (const slug of Object.keys(seeded)) {
+    assert.equal(next.maxes[slug].max, seeded[slug].max, `${slug} reverts to its seeded max`);
+    assert.equal(next.maxes[slug].source, seeded[slug].source, `${slug} reverts to its seeded source`);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // sheet.js (shared component)
 // ---------------------------------------------------------------------------
 

@@ -10,6 +10,7 @@ import { renderEditWeek, bindEditWeek } from './editweek.js';
 import { renderHistory, bindHistory, runExport } from './history.js';
 import { serialize, exportFilename } from '../export.js';
 import { h, on, offAll } from './dom.js';
+import { nextArmState, disarmState } from './confirm.js';
 import { renderTabs, bindTabs } from './tabs.js';
 import { acquire, release } from './wakelock.js';
 import { warmUrls } from '../warm.js';
@@ -96,9 +97,39 @@ function createNav(store, root) {
 
   let previousScreen = null;
   let previousCardKey = null;
+  // The two-tap arm currently on screen, and a render counter -- see
+  // `nextArmState`'s own doc comment in confirm.js. Replaces relying on
+  // `bindTwoTap`'s "any other tap disarms" listener winning a race against
+  // the very re-render its own target action triggers (Finding: arm
+  // `Restart exercise`, tap `Skip exercise`, the next card renders already
+  // armed, because that listener could be removed by the resulting
+  // `offAll(root)` before its own turn on the same click).
+  let armRecord = null;
+  let renderSeq = 0;
 
   function renderCurrent() {
-    const state = store.get();
+    const fromStore = store.get();
+
+    renderSeq += 1;
+    const seq = renderSeq;
+    const twotap = fromStore.ui && fromStore.ui.twotap;
+    const armResult = nextArmState({ twotap, record: armRecord, seq });
+    armRecord = armResult.record;
+    if (armResult.action === 'disarm') {
+      // Some render-causing action happened while this was still armed --
+      // not necessarily a tap on another control; any state change does.
+      // Queued if this render is itself inside a notification round
+      // already in progress (the common case here), so it lands as its
+      // own separate round right after this one finishes, and that
+      // round's own render sees `twotap` already null -- action 'none',
+      // nothing further to disarm. One extra render, then done.
+      store.set((s) => disarmState(s));
+    }
+    // Render *this* frame from a locally disarmed copy rather than waiting
+    // for that round: otherwise the control would flash its armed label
+    // for the frame `store.set` above has not yet caught up to.
+    const state = armResult.action === 'disarm' ? disarmState(fromStore) : fromStore;
+
     const screen = SCREENS[nav.current.screen] ? nav.current.screen : 'home';
     // Only a genuine navigation (not a same-screen re-render from a state
     // change, e.g. checking a box) plays the screen-in entrance animation

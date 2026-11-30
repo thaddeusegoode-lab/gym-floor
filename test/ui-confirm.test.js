@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderTwoTap, twoTapAction, bindTwoTap, isArmed } from '../src/ui/confirm.js';
+import { renderTwoTap, twoTapAction, bindTwoTap, isArmed, nextArmState, disarmState } from '../src/ui/confirm.js';
 import { createStore } from '../src/store.js';
+import { on, offAll } from '../src/ui/dom.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -100,6 +101,53 @@ test('isArmed: true for the armed id within 4s, false past it or for another id'
   assert.equal(isArmed(state, 'reset-week', NOW + 4001), false);
   assert.equal(isArmed(state, 'reset-maxes', NOW + 100), false);
   assert.equal(isArmed({ ui: {} }, 'reset-week', NOW), false);
+});
+
+// ---------------------------------------------------------------------------
+// nextArmState: the pure decision behind app.js's render-loop disarm. All
+// four transitions.
+// ---------------------------------------------------------------------------
+
+test('nextArmState: no twotap in state -> none, and clears whatever was on record', () => {
+  const { action, record } = nextArmState({ twotap: null, record: { at: 100, seq: 5 }, seq: 6 });
+  assert.equal(action, 'none');
+  assert.equal(record, null);
+});
+
+test('nextArmState: a twotap with no record on file -> arm, records it', () => {
+  const { action, record } = nextArmState({ twotap: { id: 'reset-week', at: 100 }, record: null, seq: 3 });
+  assert.equal(action, 'arm');
+  assert.deepEqual(record, { at: 100, seq: 3 });
+});
+
+test('nextArmState: a twotap whose "at" differs from the record on file -> arm, replaces it', () => {
+  const { action, record } = nextArmState({
+    twotap: { id: 'reset-week', at: 200 },
+    record: { at: 100, seq: 3 },
+    seq: 4,
+  });
+  assert.equal(action, 'arm');
+  assert.deepEqual(record, { at: 200, seq: 4 });
+});
+
+test('nextArmState: same "at" as the record, later seq -> disarm (some other action caused this render)', () => {
+  const { action, record } = nextArmState({
+    twotap: { id: 'reset-week', at: 100 },
+    record: { at: 100, seq: 3 },
+    seq: 4,
+  });
+  assert.equal(action, 'disarm');
+  assert.equal(record, null);
+});
+
+test('nextArmState: same "at" as the record, same seq -> keep (the arming render evaluating its own record)', () => {
+  const { action, record } = nextArmState({
+    twotap: { id: 'reset-week', at: 100 },
+    record: { at: 100, seq: 3 },
+    seq: 3,
+  });
+  assert.equal(action, 'keep');
+  assert.deepEqual(record, { at: 100, seq: 3 });
 });
 
 // ---------------------------------------------------------------------------
@@ -202,6 +250,105 @@ test('bindTwoTap: arming one id disarms whatever else was armed', () => {
   root.click(b);
   assert.ok(isArmed(store.get(), 'reset-maxes'));
   assert.ok(!isArmed(store.get(), 'reset-week'), 'the first arm is gone');
+});
+
+// ---------------------------------------------------------------------------
+// Integration: a real store (createStore, Map-backed storage) driving a
+// minimal fake renderCurrent that mirrors app.js's own render-loop disarm
+// (nextArmState + disarmState). The `bindTwoTap` unit tests above cannot
+// reproduce the original bug: they call `bindTwoTap` once on a root that
+// never re-renders, so its own "other tap disarms" listener always gets a
+// turn. The real bug needs a second control whose own handler re-renders
+// the screen (`offAll(root)` + rebind) before that listener would run --
+// this fake root's counts stand in for that offAll/on cycle.
+// ---------------------------------------------------------------------------
+
+function integrationRoot() {
+  let listenerCount = 0;
+  return {
+    innerHTML: '',
+    addEventListener() {
+      listenerCount++;
+    },
+    removeEventListener() {
+      listenerCount--;
+    },
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    get listenerCount() {
+      return listenerCount;
+    },
+  };
+}
+
+// Mirrors app.js's renderCurrent closely enough to exercise the same
+// decision it makes: a module-level arm record and render counter, fed
+// through `nextArmState`, with a disarming render clearing the arm via
+// `store.set(disarmState)` rather than waiting on listener order, and
+// rendering that same frame from a locally-disarmed copy of state.
+function makeFakeRenderCurrent(store, root) {
+  let armRecord = null;
+  let seq = 0;
+  return function fakeRenderCurrent() {
+    const fromStore = store.get();
+    seq += 1;
+    const twotap = fromStore.ui && fromStore.ui.twotap;
+    const { action, record } = nextArmState({ twotap, record: armRecord, seq });
+    armRecord = record;
+    if (action === 'disarm') {
+      store.set((s) => disarmState(s));
+    }
+    const state = action === 'disarm' ? disarmState(fromStore) : fromStore;
+    root.innerHTML = `<button data-twotap="restart-exercise">${
+      isArmed(state, 'restart-exercise') ? 'armed' : 'quiet'
+    }</button>`;
+    offAll(root);
+    on(root, '*', 'click', () => {});
+  };
+}
+
+test('integration: the render loop disarms a stale arm on any later render, surviving the listener-order race', () => {
+  const store = createStore({ ui: {} }, { storage: fakeStorage() });
+  const root = integrationRoot();
+  const renderCurrent = makeFakeRenderCurrent(store, root);
+  store.subscribe(renderCurrent);
+
+  // Arm "restart-exercise" (the control on card 0) -- a first tap.
+  store.set((s) => twoTapAction(s, 'restart-exercise', Date.now(), {}).state);
+  assert.ok(isArmed(store.get(), 'restart-exercise'), 'armed after the first tap');
+  assert.ok(root.innerHTML.includes('armed'), 'rendered armed');
+
+  // An unrelated action elsewhere (e.g. "Skip exercise" moving to card 1):
+  // its own store.set re-renders synchronously, same shape as the repro.
+  store.set((s) => ({ ...s, skipped: true }));
+
+  assert.equal(
+    store.get().ui.twotap,
+    null,
+    'the stale arm is gone after the render cycle this unrelated action caused, not left for its own 4s window to expire'
+  );
+  assert.ok(root.innerHTML.includes('quiet'), 'the next render never shows the control already armed');
+});
+
+test('integration: the second tap on the same control still fires within 4s, since no other render happened in between', () => {
+  const store = createStore({ ui: {} }, { storage: fakeStorage() });
+  const root = integrationRoot();
+  const renderCurrent = makeFakeRenderCurrent(store, root);
+  store.subscribe(renderCurrent);
+
+  store.set((s) => twoTapAction(s, 'restart-exercise', Date.now(), {}).state);
+  assert.ok(isArmed(store.get(), 'restart-exercise'), 'armed after the first tap');
+
+  const handlers = { 'restart-exercise': (s) => ({ ...s, fired: true }) };
+  store.set((s) => twoTapAction(s, 'restart-exercise', Date.now() + 1000, handlers).state);
+
+  const next = store.get();
+  assert.equal(next.fired, true, 'the handler ran: the arm was still present for the real second tap');
+  assert.equal(next.ui.twotap, null, 'firing the handler itself clears the arm');
 });
 
 // ---------------------------------------------------------------------------
