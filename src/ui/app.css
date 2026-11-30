@@ -762,6 +762,13 @@ button.ew-open {
   margin-bottom: 8px;
 }
 
+/* Shared cap on tall media: prevent overlap with sticky primary band on
+   short viewports (812px). The cap uses max-height to allow smaller screens
+   while keeping the band always accessible. */
+.media-cap {
+  max-height: min(calc(100vw - 36px), 40vh);
+}
+
 /* figure (exercise animation) */
 
 .figure {
@@ -776,6 +783,7 @@ button.ew-open {
   overflow: hidden;
   margin-bottom: 10px;
   cursor: pointer;
+  max-height: min(calc(100vw - 36px), 40vh);
 }
 
 .figure picture {
@@ -1165,6 +1173,7 @@ button.ew-open {
   background: var(--surface);
   border-radius: 16px;
   margin-bottom: 10px;
+  max-height: min(calc(100vw - 36px), 40vh);
 }
 
 /* "20:00" alone does not say whether it is elapsed or left. */
@@ -1459,6 +1468,7 @@ button.ew-open {
   border-radius: 16px;
   overflow: hidden;
   margin-bottom: 16px;
+  max-height: min(calc(100vw - 36px), 40vh);
 }
 
 .figure-wrap picture {

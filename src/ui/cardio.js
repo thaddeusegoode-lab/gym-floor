@@ -144,13 +144,15 @@ export function renderCardio(state, card, { now }) {
   // Same shape as every other card in the session: 34px name, tag line,
   // a 1:1 well, the last-time line, then the controls. A treadmill has no
   // mannequin, so the well carries the clock -- which is the card's body
-  // either way, and a scoreboard panel is the North Star.
+  // either way, and a scoreboard panel is the North Star. Machine chips are
+  // placed before the clock well so they are never the element directly
+  // above the sticky primary band.
   return h`<div class="cardio-card">
     <h1 class="card-name">Cardio</h1>
     <div class="card-tag">${String(CARDIO.minutes)} min &middot; ${capitalize(card.machine)}</div>
+    <div class="machine-chips">${raw(chipsHtml(card))}</div>
     <div class="clock-well"><span class="clock-label">${cardioDone ? 'Done' : 'Remaining'}</span><div class="cardio-clock">${format(remainingMs)}</div></div>
     <div class="card-last">${lastCardioLine(state)}</div>
-    <div class="machine-chips">${raw(chipsHtml(card))}</div>
     ${raw(thenCoreHtml(state))}
     <div class="card-primary">
       <button type="button" class="${raw(timerClass)}" data-primary${raw(timerHidden)}>${timerLabel}</button>

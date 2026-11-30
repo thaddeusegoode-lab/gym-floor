@@ -75,6 +75,23 @@ test('renderSession: cardio card 5 min in shows 15:00, Pause, and a Done control
   assert.ok(!html.includes('data-done hidden'));
 });
 
+test('renderSession: cardio card renders machine-chips before the cardio clock', () => {
+  const now = Date.now();
+  const state = withCardIndex(buildState(now), 4);
+  const html = renderSession(state, {});
+
+  // The machine chips must appear before the cardio-clock in the DOM so they
+  // are not positioned directly above the sticky primary band.
+  const chipsIndex = html.indexOf('class="machine-chips"');
+  const clockIndex = html.indexOf('class="cardio-clock"');
+  assert.ok(chipsIndex !== -1, 'machine-chips element should exist');
+  assert.ok(clockIndex !== -1, 'cardio-clock element should exist');
+  assert.ok(
+    chipsIndex < clockIndex,
+    'machine-chips should appear before cardio-clock in render order'
+  );
+});
+
 test('renderSession: a core card with seconds rows renders a chip ending in " s"', () => {
   const now = Date.now();
   const base = buildState(now);

@@ -38,3 +38,20 @@ test('app.css: both scroll strips reserve their leading gutter against mandatory
     );
   }
 });
+
+test('app.css: .figure rule caps height with 40vh to prevent band overlap', () => {
+  const cssPath = path.join(import.meta.dirname, '../src/ui/app.css');
+  const css = fs.readFileSync(cssPath, 'utf8');
+
+  // On short viewports, tall figures must be capped so the sticky primary
+  // band does not cover controls directly above it. The cap uses 40vh as the
+  // shared constraint across figure, clock-well, and figure-wrap.
+  const figureMatch = css.match(/\.figure\s*\{([^}]+)\}/);
+  assert.ok(figureMatch, '.figure rule should exist in app.css');
+
+  const ruleBlock = figureMatch[1];
+  assert.ok(
+    ruleBlock.includes('40vh'),
+    '.figure rule should include max-height with 40vh'
+  );
+});
