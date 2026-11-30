@@ -128,7 +128,13 @@ export function bindEditWeek(root, store, nav) {
     store.set((s) => setUiEditweek(s, { sheet: null }));
   }
 
-  bindSheet(root, { onClose: closeSheet });
+  // F2's rule applies to the week picker too: the slide and the focus move
+  // belong to opening it, not to re-rendering it with a tile tapped.
+  const openSlot = editweekUi(store.get()).sheet;
+  bindSheet(root, {
+    onClose: closeSheet,
+    sheetId: openSlot === null || openSlot === undefined ? null : `slot-${openSlot}`,
+  });
 
   on(root, '[data-tier]', 'click', (evt, el) => {
     const slotIndex = Number(el.dataset.tier);

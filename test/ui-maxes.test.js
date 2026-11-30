@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { defaultState } from '../src/schema.js';
 import { ensureWeek, orderedWeek } from '../src/week.js';
 import { LIFTS } from '../src/program.js';
@@ -387,4 +388,96 @@ test('renderMaxes: redo setup keeps Next and the estimate link in a sticky band'
     /<div class="card-primary">\s*<button[^>]*data-next>Next<\/button>\s*<button[^>]*data-skip-est>[^<]*<\/button>\s*<\/div>/,
     'Next and the quiet estimate link belong to one band'
   );
+});
+
+// ---------------------------------------------------------------------------
+// F2 (P0): the sheet re-renders on every tap inside it, and `renderSheet`
+// always emits `class="sheet enter"` -- so each +/-/mode tap restarted the
+// 250ms slide from translateY(100%) (measured: settled at top 313, tapped
+// `+`, back at top 812) and yanked focus to the title. Job 4 is "correct a
+// max in seconds". The slide and the focus move belong to opening the
+// sheet, which `bindSheet` now tells apart by sheet id.
+// ---------------------------------------------------------------------------
+
+function fakeClassList(initial) {
+  const list = new Set(initial);
+  return {
+    list,
+    add: (c) => list.add(c),
+    remove: (c) => list.delete(c),
+    contains: (c) => list.has(c),
+  };
+}
+
+function fakeSheetRoot() {
+  const title = { focused: 0, focus() { this.focused += 1; } };
+  const sheet = {
+    classList: fakeClassList(['sheet', 'enter']),
+    querySelector: (sel) => (sel === '#sheet-title' ? title : null),
+  };
+  const backdrop = { classList: fakeClassList(['backdrop', 'enter']) };
+  return {
+    title,
+    sheet,
+    backdrop,
+    addEventListener() {},
+    removeEventListener() {},
+    contains() {
+      return true;
+    },
+    querySelector(sel) {
+      if (sel === '.sheet') return sheet;
+      if (sel === '.backdrop') return backdrop;
+      return null;
+    },
+  };
+}
+
+test('bindSheet: opening a sheet plays the slide and moves focus to the title', () => {
+  const root = fakeSheetRoot();
+  bindSheet(root, { onClose() {}, sheetId: 'open-once' });
+
+  assert.ok(!root.sheet.classList.contains('enter'), 'the sheet settles at its open position');
+  assert.ok(!root.backdrop.classList.contains('enter'), 'and the backdrop fades in');
+  assert.equal(root.title.focused, 1, 'opening a dialog moves focus into it');
+});
+
+test('bindSheet: a re-render while the same sheet is open replays neither the slide nor the focus move', () => {
+  const first = fakeSheetRoot();
+  bindSheet(first, { onClose() {}, sheetId: 'held-open' });
+  assert.equal(first.title.focused, 1);
+
+  // Tapping `+` inside the sheet: same sheet, fresh markup.
+  const again = fakeSheetRoot();
+  bindSheet(again, { onClose() {}, sheetId: 'held-open' });
+
+  assert.ok(!again.sheet.classList.contains('enter'), 'it is already open, so it just is');
+  assert.ok(!again.backdrop.classList.contains('enter'));
+  assert.equal(again.title.focused, 0, 'focus stays on the stepper that was tapped');
+});
+
+test('bindSheet: closing and reopening animates again', () => {
+  bindSheet(fakeSheetRoot(), { onClose() {}, sheetId: 'reopened' });
+
+  // Closed: the screen re-renders with no sheet in it at all.
+  const closed = { addEventListener() {}, removeEventListener() {}, contains: () => true, querySelector: () => null };
+  bindSheet(closed, { onClose() {}, sheetId: null });
+
+  const reopened = fakeSheetRoot();
+  bindSheet(reopened, { onClose() {}, sheetId: 'reopened' });
+  assert.equal(reopened.title.focused, 1, 'a second open is an open');
+});
+
+test('bindSheet: a different sheet is a fresh open', () => {
+  bindSheet(fakeSheetRoot(), { onClose() {}, sheetId: 'lift-a' });
+  const other = fakeSheetRoot();
+  bindSheet(other, { onClose() {}, sheetId: 'lift-b' });
+  assert.equal(other.title.focused, 1);
+});
+
+test('bindMaxes / bindEditWeek pass the open sheet identity to bindSheet', () => {
+  const maxesSrc = fs.readFileSync(new URL('../src/ui/maxes.js', import.meta.url), 'utf8');
+  const ewSrc = fs.readFileSync(new URL('../src/ui/editweek.js', import.meta.url), 'utf8');
+  assert.match(maxesSrc, /bindSheet\(root, \{[^}]*sheetId/s, 'Maxes names its sheet');
+  assert.match(ewSrc, /bindSheet\(root, \{[^}]*sheetId/s, 'Edit week names its sheet');
 });

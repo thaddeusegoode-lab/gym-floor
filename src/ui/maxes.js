@@ -379,7 +379,10 @@ export function bindMaxes(root, store, nav) {
     }
   }
 
-  bindSheet(root, { onClose: closeAndMaybeReturn });
+  // F2: the sheet slides up and takes focus when it opens, not on every
+  // stepper tap inside it -- which `bindSheet` tells apart by this id.
+  const openMaxes = store.get().ui && store.get().ui.maxes;
+  bindSheet(root, { onClose: closeAndMaybeReturn, sheetId: (openMaxes && openMaxes.sheet) || null });
 
   on(root, '[data-open]', 'click', (evt, el) => {
     store.set((s) => openSheet(s, el.dataset.open));
