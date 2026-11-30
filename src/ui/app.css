@@ -443,12 +443,24 @@ button.row {
   cursor: pointer;
 }
 
-/* The chevron that says a row (or an Edit week row) opens something. */
+/* The chevron that says a row (or an Edit week row) opens something. On
+   Edit week it is itself a control (F27), so it needs the UA chrome off. */
 .chevron {
   color: var(--muted);
   font-size: var(--fs-22);
   line-height: 1;
   flex: 0 0 auto;
+}
+
+button.chevron {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 24px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
 /* Finding 9: Edit week's open buttons need UA button chrome reset. */
@@ -1051,10 +1063,13 @@ button.ew-open {
   transition: width 1s linear;
 }
 
+/* F16: at 12px this was the smallest number in the session and the one
+   read at arm's length between sets, against a 56px cardio clock. */
 .lift-card .rest span {
   position: relative;
   z-index: 1;
-  font-size: var(--fs-12);
+  font-size: var(--fs-17);
+  font-variant-numeric: tabular-nums;
   color: var(--rest);
   height: 100%;
   display: flex;
@@ -1885,20 +1900,28 @@ button.ew-open {
   gap: 8px;
 }
 
-.hist-workout {
+/* F21: the pairing leads the row, so it takes the row's reading size and
+   the slot number drops to the secondary voice behind it. */
+.hist-pairing {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--fs-17);
   color: var(--text);
 }
 
-.hist-pairing {
+.hist-workout {
   font-size: var(--fs-14);
   color: var(--muted);
 }
 
 .hist-tag {
   font-size: var(--fs-12);
+}
+
+/* F28: the one-line confirmation the anchor-download branch owed. */
+.hist-note {
+  margin-top: 10px;
+  font-size: var(--fs-14);
 }
 
 .hist-lifts {

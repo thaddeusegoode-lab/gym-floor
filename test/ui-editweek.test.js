@@ -14,11 +14,15 @@ function buildState() {
   return state;
 }
 
+// One `.ew-row`, by the slot it carries. Sliced on the row container
+// rather than on `data-slot`, since a row has two controls on its slot
+// (the open button and the chevron -- F27).
 function sliceBySlot(html, slotIndex) {
   const start = html.indexOf(`data-slot="${slotIndex}"`);
   assert.notEqual(start, -1, `expected a row for slot ${slotIndex}`);
-  const next = html.indexOf('data-slot="', start + 1);
-  return html.slice(start, next === -1 ? html.length : next);
+  const rowStart = html.lastIndexOf('<div class="ew-row">', start);
+  const next = html.indexOf('<div class="ew-row">', start);
+  return html.slice(rowStart === -1 ? start : rowStart, next === -1 ? html.length : next);
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +172,7 @@ test('renderEditWeek: the row opens through a button, with the pill as its sibli
   }
 });
 
-test('renderEditWeek: the chevron comes after the pill and is decorative', () => {
+test('renderEditWeek: the chevron comes after the pill and is not a second announcement', () => {
   const html = renderEditWeek(buildState(), {});
   const row = sliceBySlot(html, 0);
   const pillAt = row.indexOf('data-tier="0"');
@@ -176,11 +180,29 @@ test('renderEditWeek: the chevron comes after the pill and is decorative', () =>
   assert.notEqual(pillAt, -1);
   assert.notEqual(chevAt, -1);
   assert.ok(chevAt > pillAt, 'the chevron belongs to the row, so it sits past the pill');
-  assert.ok(/<span class="chevron" aria-hidden="true">/.test(row));
+  // F27: a control now (it opens the row's picker), but `.ew-open` already
+  // names that action, so it stays out of the accessibility tree.
+  assert.match(row, /<button type="button" class="chevron" data-slot="0" aria-hidden="true" tabindex="-1">/);
 });
 
 test('renderEditWeek: the tier pill says which tier it is and what tapping does', () => {
   const html = renderEditWeek(buildState(), {});
   assert.ok(html.includes('aria-label="Workout 1 is recommended. Tap to switch."'));
   assert.ok(html.includes('aria-label="Workout 5 is extra. Tap to switch."'));
+});
+
+// ---------------------------------------------------------------------------
+// F27 (P2): the `›` sits in `.ew-right` past the tier pill, at the row's
+// right edge (finding 33 put it there -- left of the pill it pointed at
+// the wrong control), but it was an inert <span>: tapping the thing that
+// says the row opens something did nothing.
+// ---------------------------------------------------------------------------
+
+test('renderEditWeek: the chevron opens the same picker the row does', () => {
+  const html = renderEditWeek(buildState(), {});
+  const match = /<button type="button" class="chevron" data-slot="(\d+)"[^>]*>/.exec(html);
+
+  assert.ok(match, 'the chevron is a control');
+  assert.ok(html.includes('aria-hidden="true"'), 'and not a second thing to announce');
+  assert.match(html, /class="chevron" data-slot="\d+" aria-hidden="true" tabindex="-1"/);
 });

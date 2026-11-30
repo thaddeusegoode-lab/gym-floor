@@ -195,7 +195,7 @@ test('renderHistory: lists every lift slug that appears in any session\'s sets a
 
 test('renderHistory: session detail lists logged sets as weight x reps and skipped exercises as "Skipped"', () => {
   const html = renderHistory(withHistoryUi(buildState(), { session: 's-b' }), {});
-  assert.ok(html.includes('175 × 5'));
+  assert.ok(html.includes('175 lb × 5'));
   assert.ok(html.includes('>Skipped<'));
   assert.ok(html.includes('data-back'));
 });
@@ -259,7 +259,7 @@ test('renderHistory: detail renders from slim cards (no rows) -- chips from sets
   const state = withHistoryUi({ ...defaultState(), sessions: [slimB] }, { session: 's-b' });
   const html = renderHistory(state, {});
 
-  assert.ok(html.includes('175 × 5'));
+  assert.ok(html.includes('175 lb × 5'));
   assert.ok(html.includes('>Skipped<'));
   assert.ok(html.includes('Barbell Bench Press'));
   assert.ok(html.includes('Cable Triceps Pushdown'));
@@ -291,7 +291,7 @@ test('renderHistory: a card skipped after a logged set shows both the set and th
   const state = withHistoryUi({ ...defaultState(), sessions: [session] }, { session: 's-c' });
   const html = renderHistory(state, {});
 
-  assert.ok(html.includes('165 × 5'), 'the set logged before the skip is still shown');
+  assert.ok(html.includes('165 lb × 5'), 'the set logged before the skip is still shown');
   assert.ok(html.includes('>Skipped<'));
 });
 
@@ -372,5 +372,88 @@ test('renderHistory: sets logged before a skip are still a record', () => {
 
   assert.ok(html.includes('hist-group skipped'), 'the group still reads as skipped');
   assert.ok(html.includes('>Skipped<'));
-  assert.ok(html.includes('165 × 5'), 'the set that did happen is not deleted from the record');
+  assert.ok(html.includes('165 lb × 5'), 'the set that did happen is not deleted from the record');
+});
+
+// ---------------------------------------------------------------------------
+// F21 (P2): the row led with `Workout 1` for a slot Home may now call 4 --
+// correct as a record, confusing as a label. The pairing is what names a
+// session; the slot number trails it in the secondary voice.
+// F22 (P2): History dropped the unit from every weight -- `130 × 5` where
+// the session screen and PRODUCT.md both say `130 lb × 5`.
+// F23 (P2): cardio was listed after the three core exercises, though it
+// ran fifth of eight.
+// ---------------------------------------------------------------------------
+
+test('renderHistory: a row leads with the pairing, then the workout number', () => {
+  const rowA = sliceBySession(renderHistory(buildState(), {}), 's-a');
+  const pairingAt = rowA.indexOf('Chest + Triceps');
+  const workoutAt = rowA.indexOf('Workout 1');
+
+  assert.notEqual(pairingAt, -1);
+  assert.notEqual(workoutAt, -1);
+  assert.ok(pairingAt < workoutAt, 'the pairing names the session');
+  assert.match(rowA, /class="hist-pairing"[^>]*>Chest \+ Triceps</);
+});
+
+test('renderHistory: a logged weight carries its unit', () => {
+  const html = renderHistory(withHistoryUi(buildState(), { session: 's-b' }), {});
+  assert.ok(html.includes('175 lb × 5'));
+  assert.ok(!/>175 × 5</.test(html), 'never the bare number');
+});
+
+test('renderHistory: cardio appears where it ran, not after the core work', () => {
+  const session = {
+    ...sessionB,
+    id: 's-e',
+    cards: [
+      { type: 'lift', exerciseIds: ['barbell-bench-press'], skipped: false },
+      { type: 'cardio', exerciseIds: [], skipped: false },
+      { type: 'core', exerciseIds: ['plank'], skipped: false },
+    ],
+  };
+  const html = renderHistory(
+    withHistoryUi({ ...defaultState(), sessions: [session] }, { session: 's-e' }),
+    {}
+  );
+
+  const benchAt = html.indexOf('Barbell Bench Press');
+  const cardioAt = html.indexOf('hist-cardio');
+  const plankAt = html.indexOf('Plank');
+
+  assert.ok(benchAt < cardioAt, 'cardio ran after the bench');
+  assert.ok(cardioAt < plankAt, 'and before the core work');
+  assert.match(html, /class="hist-cardio muted">Bike &middot; 15 min</);
+});
+
+test('renderHistory: a record with no cardio card still shows the cardio it logged', () => {
+  // The hand-built fixtures predate the cardio card in `cards`.
+  const html = renderHistory(withHistoryUi(buildState(), { session: 's-b' }), {});
+  assert.match(html, /class="hist-cardio muted">Bike &middot; 15 min</);
+});
+
+// ---------------------------------------------------------------------------
+// F28 (P3): on the anchor-download path `Export JSON` changed nothing in
+// the DOM, printed nothing, and said nothing -- the only silent branch of
+// the three.
+// ---------------------------------------------------------------------------
+
+test('renderHistory: an export note renders when one is set', () => {
+  const html = renderHistory(withHistoryUi(buildState(), { exportNote: 'Saved gym-floor-2026-11-29.json' }), {});
+  assert.ok(html.includes('Saved gym-floor-2026-11-29.json'));
+  assert.ok(html.includes('hist-note'));
+});
+
+// ---------------------------------------------------------------------------
+// F30 (P3): a one-session trend was a bare value with no chart and nothing
+// saying what would make it one.
+// ---------------------------------------------------------------------------
+
+test('renderHistory: a single-session trend says what a second session buys', () => {
+  const single = { ...defaultState(), sessions: [sessionA] };
+  const html = renderHistory(withHistoryUi(single, { lift: 'barbell-bench-press' }), {});
+
+  assert.ok(html.includes('165 lb'));
+  assert.ok(html.includes('1 session'));
+  assert.match(html, /after another session/i);
 });

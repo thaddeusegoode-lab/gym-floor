@@ -38,9 +38,8 @@ function exerciseInfo(slug) {
 }
 
 // ---------------------------------------------------------------------------
-// Progress strip: "<Group A> + <Group B> · n of total" (lift), with
-// " · Superset" appended for supersets; core cards show "Core" instead of
-// the pairing's groups but keep the count. Exported so session.js's top
+// Progress strip: "<Group A> + <Group B> · n of total", with " · Superset"
+// or " · Core" appended for those card types. Exported so session.js's top
 // bar can render it (it no longer lives inside the card itself).
 // ---------------------------------------------------------------------------
 export function progressStrip(state, card) {
@@ -49,13 +48,13 @@ export function progressStrip(state, card) {
   const total = live.cards.length;
   const n = `${cardIndex + 1} of ${total}`;
 
-  if (card.type === 'core') {
-    return `Core · ${n}`;
-  }
-
+  // F24: a core card used to read `Core · 6 of 8`, dropping the workout's
+  // identity for the last four cards of every session -- a glance could
+  // not tell you which workout you were in. The pairing leads, always.
   const pairing = pairingFor(live.pairingId);
   const groups = `${pairing.groups[0]} + ${pairing.groups[1]}`;
-  const suffix = card.type === 'superset' ? ' · Superset' : '';
+  const suffix =
+    card.type === 'superset' ? ' · Superset' : card.type === 'core' ? ' · Core' : '';
   return `${groups} · ${n}${suffix}`;
 }
 
@@ -163,15 +162,19 @@ function chipText(row) {
   return `${row.weight} lb × ${row.reps}`;
 }
 
+// F17: four unlabelled glyphs (`-5 +5 - +`) with no accessible name at
+// all. The names say which field each one moves, and by how much; a
+// seconds row steps seconds, not reps.
 function stepperHtml(row, rowIndex) {
-  const repButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="-1">−</button><button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="1">+</button>`;
+  const repsName = row.unit === 'seconds' ? 'Seconds' : 'Reps';
+  const repButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="-1" aria-label="${repsName} −1">−</button><button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="1" aria-label="${repsName} +1">+</button>`;
 
   if (row.weight === null) {
     return h`<div class="stepper">${raw(repButtons)}</div>`;
   }
 
   const step = LIFTS[row.exerciseId].step;
-  const weightButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="-1">−${step}</button><button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="1">+${step}</button>`;
+  const weightButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="-1" aria-label="Weight −${step} lb">−${step}</button><button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="1" aria-label="Weight +${step} lb">+${step}</button>`;
   return h`<div class="stepper">${raw(weightButtons)}${raw(repButtons)}</div>`;
 }
 
@@ -227,7 +230,23 @@ function recentlyChecked(row, now) {
   return Boolean(row.checked && row.checkedAt && now - row.checkedAt < POP_WINDOW_MS);
 }
 
-function rowHtml(card, row, rowIndex, now, state, cardIndex) {
+// F15: every row keeps its own `restEndsAt`, so two quick checks left two
+// amber countdowns running with nothing marking the current one. Only the
+// most recently checked row still resting shows its bar.
+function restingRowIndex(card, now) {
+  let best = null;
+  card.rows.forEach((row, i) => {
+    if (remaining(row.restEndsAt, now) <= 0) {
+      return;
+    }
+    if (best === null || (row.checkedAt || 0) > (card.rows[best].checkedAt || 0)) {
+      best = i;
+    }
+  });
+  return best;
+}
+
+function rowHtml(card, row, rowIndex, now, state, cardIndex, restingIndex) {
   const justChecked = recentlyChecked(row, now);
 
   const classes = ['row'];
@@ -246,7 +265,7 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex) {
 
   if (stepperOpen) classes.push('stepper-open');
 
-  const rowMs = remaining(row.restEndsAt, now);
+  const rowMs = rowIndex === restingIndex ? remaining(row.restEndsAt, now) : 0;
 
   // F3: the stepper is a child of the row it adjusts, not a sibling below
   // it. As a `flex: 0 0 100%` item it wraps onto a second line inside the
@@ -300,7 +319,10 @@ export function renderLiftCard(state, card, { now }) {
   const pctSection = card.type === 'core' ? '' : percentLineHtml(state, activeExerciseId, activeExRow);
   const howto = renderHowTo(activeExerciseId, state.ui && state.ui.exercises);
 
-  const rowsHtml = card.rows.map((row, i) => rowHtml(card, row, i, now, state, cardIndex)).join('');
+  const restingIndex = restingRowIndex(card, now);
+  const rowsHtml = card.rows
+    .map((row, i) => rowHtml(card, row, i, now, state, cardIndex, restingIndex))
+    .join('');
   const primaryLabel = primaryLabelFor(card);
 
   return h`<div class="lift-card">
@@ -352,6 +374,12 @@ export function checkAction(state, rowIndex, now) {
   const cardIndex = live.cardIndex;
   const card = live.cards[cardIndex];
   const row = card.rows[rowIndex];
+  // F25: a fast double tap silently un-logged the set. Un-checking is a
+  // real action, but not within the 800ms the row is still flashing the
+  // check that just landed.
+  if (recentlyChecked(row, now)) {
+    return state;
+  }
   const next = row.checked
     ? uncheckRow(state, cardIndex, rowIndex)
     : checkRow(state, cardIndex, rowIndex, now);

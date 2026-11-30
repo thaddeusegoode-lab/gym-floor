@@ -130,6 +130,14 @@ function createNav(store, root) {
       return;
     }
 
+    // F26: the page behind an open sheet still scrolled, so a modal could
+    // be dragged off its own content. Set here rather than in bindSheet,
+    // which only two screens call: navigating away from a screen with a
+    // sheet open has to unlock the body too.
+    if (document.body) {
+      document.body.style.overflow = root.querySelector('.sheet') ? 'hidden' : '';
+    }
+
     if (screen !== previousScreen) {
       if (screen === 'session') {
         acquire();

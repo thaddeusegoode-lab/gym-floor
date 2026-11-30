@@ -489,3 +489,85 @@ test('renderLiftCard: the last set still hands over to Next exercise', () => {
   assert.match(html, /data-primary>Next exercise</);
   assert.ok(!html.includes('Done set'));
 });
+
+// ---------------------------------------------------------------------------
+// F15 (P2): every row kept its own `restEndsAt`, so two quick checks left
+// two amber countdowns stacked with nothing marking which rest was the
+// current one. Only the most recently checked row shows its bar.
+// ---------------------------------------------------------------------------
+
+test('renderLiftCard: two rows resting shows only the most recently checked one', () => {
+  const now = Date.now();
+  let state = checkRow(buildState(now), 0, 0, now - 20000);
+  state = checkRow(state, 0, 1, now - 5000);
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
+
+  const bars = html.match(/data-rest="(\d+)"/g) || [];
+  assert.deepEqual(bars, ['data-rest="1"'], 'one bar, on the row just checked');
+});
+
+test('renderLiftCard: an expired rest leaves the earlier row with the bar', () => {
+  const now = Date.now();
+  // Row 0 checked 10s ago (80s left); row 1 checked 100s ago (expired).
+  let state = checkRow(buildState(now), 0, 1, now - 100000);
+  state = checkRow(state, 0, 0, now - 10000);
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
+
+  const bars = html.match(/data-rest="(\d+)"/g) || [];
+  assert.deepEqual(bars, ['data-rest="0"']);
+});
+
+// ---------------------------------------------------------------------------
+// F17 (P2): four unlabelled glyphs (`-5 +5 - +`) with no field names and
+// no accessible names at all. The max sheet does it properly with Reps /
+// Weight rows; the in-session stepper at least names what each glyph does.
+// ---------------------------------------------------------------------------
+
+test('renderLiftCard: every stepper button names its field and its step', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 0, rowIndex: 0 } } };
+  const html = renderLiftCard(state, activeLive(state).cards[0], { now });
+
+  assert.ok(html.includes('aria-label="Weight −5 lb"'));
+  assert.ok(html.includes('aria-label="Weight +5 lb"'));
+  assert.ok(html.includes('aria-label="Reps −1"'));
+  assert.ok(html.includes('aria-label="Reps +1"'));
+});
+
+test('renderLiftCard: a seconds core row names its unit, and has no weight buttons', () => {
+  const now = Date.now();
+  let state = buildState(now);
+  state = { ...state, ui: { ...(state.ui || {}), stepper: { cardIndex: 5, rowIndex: 0 } } };
+  const html = renderLiftCard(state, activeLive(state).cards[5], { now });
+
+  assert.ok(html.includes('aria-label="Seconds −1"'));
+  assert.ok(html.includes('aria-label="Seconds +1"'));
+  assert.ok(!html.includes('data-field="weight"'), 'bodyweight has no weight to step');
+});
+
+// ---------------------------------------------------------------------------
+// F25 (P2): two taps on a check inside ~50ms silently un-logged the set --
+// `aria-pressed="false"`, no rest bar, nothing said. The toggle is right;
+// a repeat inside the existing 800ms pop window is not a toggle.
+// ---------------------------------------------------------------------------
+
+test('checkAction: a second tap inside the pop window is ignored, not an un-log', () => {
+  const now = Date.now();
+  const state = buildState(now);
+
+  const checked = checkAction(state, 0, now);
+  assert.equal(activeLive(checked).cards[0].rows[0].checked, true);
+
+  const doubleTapped = checkAction(checked, 0, now + 40);
+  assert.equal(activeLive(doubleTapped).cards[0].rows[0].checked, true, 'still logged');
+  assert.equal(doubleTapped, checked, 'and nothing changed at all');
+});
+
+test('checkAction: a deliberate un-check past the window still works', () => {
+  const now = Date.now();
+  const checked = checkAction(buildState(now), 0, now);
+
+  const unchecked = checkAction(checked, 0, now + 1000);
+  assert.equal(activeLive(unchecked).cards[0].rows[0].checked, false);
+});

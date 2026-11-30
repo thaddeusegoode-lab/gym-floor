@@ -49,7 +49,7 @@ test('renderSession: cardio card (not started) shows four machine chips, treadmi
   const state = withCardIndex(buildState(now), 4);
   const html = renderSession(state, {});
 
-  assert.ok(html.includes('Cardio · 5 of 8'));
+  assert.ok(html.includes('Chest + Triceps · 5 of 8 · Cardio'));
   assert.equal(chipClass(html, 'treadmill'), 'chip on');
   assert.equal(chipClass(html, 'bike'), 'chip');
   assert.equal(chipClass(html, 'elliptical'), 'chip');
@@ -128,7 +128,7 @@ test('renderSession: the cardio card\'s progress strip also appears exactly once
   const state = withCardIndex(buildState(now), 4);
   const html = renderSession(state, {});
 
-  const stripCount = (html.match(/Cardio · 5 of 8/g) || []).length;
+  const stripCount = (html.match(/Chest \+ Triceps · 5 of 8 · Cardio/g) || []).length;
   assert.equal(stripCount, 1);
 });
 
@@ -577,4 +577,52 @@ test('patchCardioClock: crossing five minutes demotes the timer control in place
 
   assert.ok(!classes.has('btn-primary'), 'the timer stops being the accent');
   assert.ok(classes.has('btn-secondary'), 'and joins the outline family');
+});
+
+// ---------------------------------------------------------------------------
+// F24 (P2): the top bar dropped the workout's identity on cards 5-8 --
+// `Hamstrings + Glutes · 4 of 8 · Superset` became `Cardio · 5 of 8` and
+// `Core · 6 of 8`, so a glance at a core card could not tell you which
+// workout you were in.
+// ---------------------------------------------------------------------------
+
+test('renderSession: cardio and core cards keep the pairing in the top bar', () => {
+  const now = Date.now();
+  const base = buildState(now);
+
+  assert.ok(renderSession(withCardIndex(base, 4), {}).includes('Chest + Triceps · 5 of 8 · Cardio'));
+  assert.ok(renderSession(withCardIndex(base, 5), {}).includes('Chest + Triceps · 6 of 8 · Core'));
+  assert.ok(renderSession(withCardIndex(base, 3), {}).includes('Chest + Triceps · 4 of 8 · Superset'));
+  assert.ok(renderSession(withCardIndex(base, 0), {}).includes('Chest + Triceps · 1 of 8'));
+});
+
+// ---------------------------------------------------------------------------
+// F18 (P2): a finished cardio card still showed 14:00 and offered `Start`,
+// which restarted it; nothing on the card said it was done.
+// ---------------------------------------------------------------------------
+
+test('renderSession: a finished cardio card says so and stops offering the timer', () => {
+  const now = Date.now();
+  const html = renderSession(
+    cardioCardAt(buildState(now), { cardioDone: true, cardioStartedAt: null, cardioElapsedMs: 6 * 60000 }),
+    {}
+  );
+
+  assert.ok(html.includes('data-primary hidden'), 'the timer control is out of the way');
+  assert.equal(visiblePrimaries(html), 1, 'and Done is the one red left');
+  assert.ok(html.includes('>Done<'), 'the earned primary still moves on');
+  assert.match(html, /class="clock-label">Done</, 'and the well says the cardio is done');
+});
+
+test('renderSession: the Done screen says how many exercises were skipped', () => {
+  const now = Date.now();
+  let state = skipCard(buildState(now), 1, now);
+  state = skipCard(state, 2, now);
+  state = withCardIndex(state, activeLive(state).cards.length);
+
+  const html = renderSession(state, {});
+  assert.match(html, /2 skipped/);
+
+  const none = withCardIndex(buildState(now), activeLive(buildState(now)).cards.length);
+  assert.ok(!renderSession(none, {}).includes('skipped'), 'and nothing when none were');
 });

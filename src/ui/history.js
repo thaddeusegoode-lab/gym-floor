@@ -66,7 +66,9 @@ function sessionRowHtml(session) {
   const summary = summaryFromSession(session);
   const n = session.slotIndex + 1; // Slot's ordered number at the time can't
   // be reconstructed (tier/pairing may have changed since); slotIndex + 1
-  // is the brief's documented fallback.
+  // is the brief's documented fallback. F21: it trails the pairing, which
+  // is what actually names a session -- flipping a tier renumbers the week
+  // (F20), so the number alone can disagree with what Home calls the slot.
   const partialTag =
     summary.status === 'partial' ? h`<span class="muted hist-tag">partial</span>` : '';
 
@@ -76,8 +78,8 @@ function sessionRowHtml(session) {
       <span class="hist-duration muted">${formatDuration(summary.durationMs)}</span>
     </div>
     <div class="hist-row-main">
-      <span class="hist-workout">Workout ${String(n)}</span>
       <span class="hist-pairing">${summary.pairingLabel}</span>
+      <span class="hist-workout">Workout ${String(n)}</span>
     </div>
     <div class="hist-row-bottom muted">
       <span class="hist-sets">${String(summary.sets)} ${plural(summary.sets, 'set')}</span>
@@ -166,6 +168,7 @@ function renderList(state) {
     ${raw(ui.importError ? importErrorHtml(ui.importError) : '')}
     ${raw(ui.pendingImport ? pendingImportHtml() : '')}
     ${raw(ui.exportText ? exportTextHtml(ui.exportText) : '')}
+    ${raw(ui.exportNote ? h`<p class="muted hist-note">${ui.exportNote}</p>` : '')}
   </div>`;
 }
 
@@ -200,7 +203,9 @@ function setChipsHtml(session, exerciseId) {
         const text = unit === 'seconds' ? `${s.reps} s` : `${s.reps} reps`;
         return h`<span class="hist-chip">${text}</span>`;
       }
-      return h`<span class="hist-chip">${s.weight} × ${s.reps}</span>`;
+      // F22: `130 × 5` where the session screen and PRODUCT.md both say
+      // `130 lb × 5`.
+      return h`<span class="hist-chip">${s.weight} lb × ${s.reps}</span>`;
     })
     .join('');
 }
@@ -253,16 +258,27 @@ function renderDetail(state, sessionId) {
   }
 
   const summary = summaryFromSession(session);
+  // F23: cardio ran fifth of eight and was printed last, after the three
+  // core exercises. The cards are already in the order they ran.
   const groupsHtml = session.cards
-    .map((card) => card.exerciseIds.map((id) => exerciseGroupHtml(session, card, id)).join(''))
+    .map((card) =>
+      card.type === 'cardio'
+        ? cardioLineHtml(session)
+        : card.exerciseIds.map((id) => exerciseGroupHtml(session, card, id)).join('')
+    )
     .join('');
+  // A record written before the cardio card was stored (or one whose cards
+  // are missing) still has its cardio to show.
+  const strayCardio = session.cards.some((card) => card.type === 'cardio')
+    ? ''
+    : cardioLineHtml(session);
 
   return h`<div class="screen-history">
     ${raw(back)}
     <h1 class="home-head">${formatDate(session.startedAt)} &middot; ${summary.pairingLabel}</h1>
     ${raw(statusTagHtml(summary.status))}
     <div class="hist-groups">${raw(groupsHtml)}</div>
-    ${raw(cardioLineHtml(session))}
+    ${raw(strayCardio)}
   </div>`;
 }
 
@@ -292,7 +308,7 @@ function renderTrend(state, slug) {
       ${raw(back)}
       <h1 class="home-head">${name}</h1>
       <p class="hist-single">${String(points[0].weight)} lb</p>
-      <div class="muted">1 session</div>
+      <div class="muted">1 session &middot; a line appears after another session</div>
     </div>`;
   }
 
@@ -385,6 +401,7 @@ function exportFile(text, filename) {
  * @param {string} text
  * @param {string} filename
  * @param {(text: string) => void} onTextarea
+ * @returns {'share'|'textarea'|'download'} which route it took
  */
 export function runExport(text, filename, onTextarea) {
   const file = exportFile(text, filename);
@@ -398,12 +415,12 @@ export function runExport(text, filename, onTextarea) {
 
   if (strategy === 'share') {
     navigator.share({ files: [file], title: 'Gym Floor export' }).catch(() => {});
-    return;
+    return strategy;
   }
 
   if (strategy === 'textarea') {
     onTextarea(text);
-    return;
+    return strategy;
   }
 
   const blob = new Blob([text], { type: 'application/json' });
@@ -415,6 +432,10 @@ export function runExport(text, filename, onTextarea) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  // F28: the share sheet and the textarea both show something; the anchor
+  // download was the one branch that changed nothing on screen. Returned
+  // so the caller can say what happened.
+  return strategy;
 }
 
 // ---------------------------------------------------------------------------
@@ -445,9 +466,13 @@ export function bindHistory(root, store, nav) {
   });
 
   on(root, '[data-export]', 'click', () => {
-    runExport(serialize(store.get()), exportFilename(new Date()), (text) => {
-      store.set((s) => setUiHistory(s, { exportText: text }));
+    const filename = exportFilename(new Date());
+    const strategy = runExport(serialize(store.get()), filename, (text) => {
+      store.set((s) => setUiHistory(s, { exportText: text, exportNote: null }));
     });
+    if (strategy === 'download') {
+      store.set((s) => setUiHistory(s, { exportNote: `Saved ${filename}`, exportText: null }));
+    }
   });
 
   on(root, '[data-import-pick]', 'click', () => {

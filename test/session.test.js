@@ -26,6 +26,7 @@ import {
   setCardioMachine,
   recomputeRows,
   summaryFromSession,
+  summaryFromLive,
   activeLive,
   leaveSession,
   jumpTo,
@@ -1154,4 +1155,24 @@ test('lastStatusForSlot: last week\'s partial does not follow the slot into this
   const rolled = ensureWeek(state, new Date(NOW));
   assert.notEqual(rolled.week.key, weekKey(new Date(lastWeek)));
   assert.equal(lastStatusForSlot(rolled, 3), null);
+});
+
+// ---------------------------------------------------------------------------
+// F29 (P3): the Done screen never said how many exercises were skipped.
+// ---------------------------------------------------------------------------
+
+test('summaryFromLive / summaryFromSession: both count the skipped cards', () => {
+  let state = startSession(defaultState(), 3, NOW);
+  state = skipCard(state, 1, NOW + 1000);
+  state = skipCard(state, 6, NOW + 2000);
+
+  assert.equal(summaryFromLive(activeLive(state), NOW + 3000).skipped, 2);
+
+  const finished = finishSession(state, NOW + 4000);
+  assert.equal(summaryFromSession(finished.sessions[0]).skipped, 2);
+});
+
+test('summaryFromLive: nothing skipped counts zero', () => {
+  const state = startSession(defaultState(), 3, NOW);
+  assert.equal(summaryFromLive(activeLive(state), NOW + 1000).skipped, 0);
 });

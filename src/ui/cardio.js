@@ -4,6 +4,7 @@
 
 import { h, raw, on } from './dom.js';
 import { CARDIO, CORE } from '../program.js';
+import { pairingFor } from '../week.js';
 import { format } from '../timer.js';
 import { capitalize } from './text.js';
 import {
@@ -88,14 +89,18 @@ function coreCardsFor(state) {
 }
 
 // ---------------------------------------------------------------------------
-// Progress strip: "Cardio · n of total". Exported so session.js's top bar
-// can render it (it no longer lives inside the card itself).
+// Progress strip: "<Group A> + <Group B> · n of total · Cardio". Exported
+// so session.js's top bar can render it (it no longer lives inside the
+// card itself).
 // ---------------------------------------------------------------------------
 export function cardioStrip(state, card) {
-  const cards = activeLive(state).cards;
-  const cardIndex = cards.indexOf(card);
-  const total = cards.length;
-  return `Cardio · ${cardIndex + 1} of ${total}`;
+  const live = activeLive(state);
+  const cardIndex = live.cards.indexOf(card);
+  const total = live.cards.length;
+  // F24: same rule as the lift card's strip -- the pairing leads, the card
+  // type trails.
+  const pairing = pairingFor(live.pairingId);
+  return `${pairing.groups[0]} + ${pairing.groups[1]} · ${cardIndex + 1} of ${total} · Cardio`;
 }
 
 function thenCoreHtml(state) {
@@ -118,6 +123,9 @@ function thenCoreHtml(state) {
 export function renderCardio(state, card, { now }) {
   const remainingMs = remainingMsFor(card, now);
   const running = card.cardioStartedAt !== null;
+  // F18: a finished cardio card still showed a clock and a `Start` that
+  // restarted it, with nothing saying it was done.
+  const cardioDone = card.cardioDone === true;
   // F19: a paused timer used to be indistinguishable from one never
   // started except by the frozen clock.
   const timerLabel = running ? 'Pause' : card.cardioElapsedMs > 0 ? 'Resume' : 'Start';
@@ -131,6 +139,7 @@ export function renderCardio(state, card, { now }) {
   // F5: one red per session screen, and red means the next thing to do.
   // Before five minutes that is the timer; after it, `Done`.
   const timerClass = earned ? 'btn-secondary' : 'btn-primary';
+  const timerHidden = cardioDone ? ' hidden' : '';
 
   // Same shape as every other card in the session: 34px name, tag line,
   // a 1:1 well, the last-time line, then the controls. A treadmill has no
@@ -139,12 +148,12 @@ export function renderCardio(state, card, { now }) {
   return h`<div class="cardio-card">
     <h1 class="card-name">Cardio</h1>
     <div class="card-tag">${String(CARDIO.minutes)} min &middot; ${capitalize(card.machine)}</div>
-    <div class="clock-well"><span class="clock-label">Remaining</span><div class="cardio-clock">${format(remainingMs)}</div></div>
+    <div class="clock-well"><span class="clock-label">${cardioDone ? 'Done' : 'Remaining'}</span><div class="cardio-clock">${format(remainingMs)}</div></div>
     <div class="card-last">${lastCardioLine(state)}</div>
     <div class="machine-chips">${raw(chipsHtml(card))}</div>
     ${raw(thenCoreHtml(state))}
     <div class="card-primary">
-      <button type="button" class="${raw(timerClass)}" data-primary>${timerLabel}</button>
+      <button type="button" class="${raw(timerClass)}" data-primary${raw(timerHidden)}>${timerLabel}</button>
       ${raw(doneHtml)}
       <button type="button" class="link-block" data-skip>Skip exercise</button>
     </div>

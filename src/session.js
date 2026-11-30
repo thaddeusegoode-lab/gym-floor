@@ -807,6 +807,8 @@ export function summaryFromLive(live, now) {
     pairingLabel: pairingLabelFor(live.pairingId),
     sets,
     lbMoved,
+    // F29: the Done screen never said how many exercises were passed over.
+    skipped: live.cards.filter((card) => card.skipped).length,
     durationMs: now - live.startedAt,
   };
 }
@@ -834,6 +836,7 @@ export function summaryFromSession(session) {
     pairingLabel: pairingLabelFor(session.pairingId),
     sets,
     lbMoved,
+    skipped: (session.cards || []).filter((card) => card.skipped).length,
     durationMs: session.endedAt - session.startedAt,
   };
 }

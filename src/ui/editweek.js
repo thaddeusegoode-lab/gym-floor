@@ -40,6 +40,11 @@ function ewRowHtml(item) {
   // target. The tier pill is its sibling, not its child: a button inside a
   // button is not markup. The chevron sits past the pill at the row's right
   // edge (finding 33); left of the pill it pointed at the wrong control.
+  //
+  // F27: it was an inert <span> out there, so the one glyph that says the
+  // row opens something did nothing when tapped. It is a control on the
+  // same slot now, and stays out of the accessibility tree -- `.ew-open`
+  // already names the action.
   return h`<div class="ew-row">
     <button type="button" class="ew-open" data-slot="${item.slotIndex}" aria-label="Workout ${item.n}, ${groups}. Change the pairing.">
       <span class="workout-num">${String(item.n)}</span>
@@ -47,7 +52,7 @@ function ewRowHtml(item) {
     </button>
     <div class="ew-right">
       <button type="button" class="pill${raw(pillClass)}" data-tier="${item.slotIndex}" aria-label="Workout ${item.n} is ${tierWord}. Tap to switch.">${pillText}</button>
-      <span class="chevron" aria-hidden="true">&rsaquo;</span>
+      <button type="button" class="chevron" data-slot="${item.slotIndex}" aria-hidden="true" tabindex="-1">&rsaquo;</button>
     </div>
   </div>`;
 }

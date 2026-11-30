@@ -22,16 +22,20 @@ function tileHtml(value, unit) {
  * @param {string} summary.pairingLabel
  * @param {number} summary.sets
  * @param {number} summary.lbMoved
+ * @param {number} [summary.skipped] - exercises passed over
  * @param {number} summary.durationMs
  * @returns {string}
  */
-export function renderDone({ status, pairingLabel, sets, lbMoved, durationMs }) {
+export function renderDone({ status, pairingLabel, sets, lbMoved, skipped = 0, durationMs }) {
   const headline = status === 'partial' ? 'Saved as partial' : 'Done';
   const lbFormatted = lbMoved.toLocaleString('en-US');
+  // F29: how much of the workout was passed over belongs on the screen
+  // that reports the workout, next to the pairing it names.
+  const skippedLine = skipped > 0 ? ` \u00b7 ${skipped} skipped` : '';
 
   return h`<div class="done-card">
     <h1 class="done-head">${headline}</h1>
-    <div class="done-pairing">${pairingLabel}</div>
+    <div class="done-pairing">${pairingLabel}${skippedLine}</div>
     <div class="done-tiles">
       ${raw(tileHtml(String(sets), plural(sets, 'set')))}
       ${raw(tileHtml(lbFormatted, 'lb moved'))}

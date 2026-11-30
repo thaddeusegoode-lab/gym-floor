@@ -121,3 +121,20 @@ test('app.css: a skipped history group mutes its name (F13)', () => {
   const block = rule(appCss(), '.hist-group.skipped .hist-group-name');
   assert.match(block, /color: var\(--muted\)/);
 });
+
+test('app.css: the rest countdown is read at arm\'s length, in tabular figures (F16)', () => {
+  const block = rule(appCss(), '.lift-card .rest span');
+  assert.match(block, /font-size: var\(--fs-17\)/);
+  assert.match(block, /font-variant-numeric: tabular-nums/);
+});
+
+test('app.js: an open sheet stops the page behind it from scrolling (F26)', () => {
+  const appJsPath = path.join(import.meta.url, '../../src/ui/app.js');
+  const content = fs.readFileSync(new URL(appJsPath, import.meta.url), 'utf-8');
+
+  assert.match(
+    content,
+    /document\.body\.style\.overflow\s*=[\s\S]{0,120}querySelector\('\.sheet'\)/,
+    'the body locks while a .sheet is on screen'
+  );
+});
