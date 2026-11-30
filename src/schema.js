@@ -1,7 +1,7 @@
 import { DEFAULT_WEEK, PAIRING_IDS, PROGRAM_VERSION } from './program.js';
 import { slimCard } from './session.js';
 
-export const SCHEMA_V = 2;
+export const SCHEMA_V = 3;
 
 // Exported so the app shell's recovery screen can clear exactly this key
 // without hard-coding the string a second time.
@@ -19,6 +19,12 @@ export function defaultState(now = new Date()) {
   const isoNow = now.toISOString();
   return {
     v: SCHEMA_V,
+    // v3: Henry's body weight and whether he has been through the starting-
+    // weights screen. A new install starts false so boot() routes there
+    // once; an existing install gets both from `migrate`'s default-fill
+    // below, so it sees the screen exactly once too.
+    bodyWeight: 215,
+    setupDone: false,
     maxes: {
       'barbell-bench-press': {
         max: 205,
@@ -78,6 +84,14 @@ function migrateSlot(slot, index) {
  * v1 -> v2: the single `live` session becomes an entry of `lives` under its
  * own `slotIndex`, and `activeSlot` opens it (so a lifter mid-workout when
  * the app updates lands back on the card he was on). Idempotent on v2.
+ *
+ * v2 -> v3: `bodyWeight` and `setupDone` are both flat, unconditional
+ * fields, so they need no migration step of their own -- the
+ * `{ ...defaults, ...raw }` merge below already fills them from
+ * `defaultState()` whenever `raw` does not carry them (same mechanism that
+ * already carries `cardioMachine`/`programVersion` through from v1), and
+ * leaves a real stored value alone on every later migrate. Idempotent on
+ * v3.
  *
  * @param {object} raw - Raw state object (possibly from storage, possibly outdated)
  * @returns {object} Migrated state object

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_WEEK, PROGRAM_VERSION } from '../src/program.js';
 import { SCHEMA_V, defaultState, migrate, load, save } from '../src/schema.js';
 
-test('SCHEMA_V is 2', () => {
-  assert.equal(SCHEMA_V, 2);
+test('SCHEMA_V is 3', () => {
+  assert.equal(SCHEMA_V, 3);
 });
 
 test('defaultState() returns a state object with all keys', () => {
@@ -20,6 +20,8 @@ test('defaultState() returns a state object with all keys', () => {
   assert.equal(state.activeSlot, null);
   assert.ok(!('live' in state), 'v2 has no singular `live` key');
   assert.equal(state.programVersion, PROGRAM_VERSION);
+  assert.equal(state.bodyWeight, 215);
+  assert.equal(state.setupDone, false);
 });
 
 test('defaultState() has 7 slots from DEFAULT_WEEK', () => {
@@ -274,7 +276,7 @@ test('migrate: a v1 state with a live session moves it into lives and opens that
   const live = { id: 's1', slotIndex: 3, cardIndex: 2, cards: [], lastTouchedAt: 10 };
   const result = migrate({ v: 1, live });
 
-  assert.equal(result.v, 2);
+  assert.equal(result.v, 3);
   assert.deepEqual(Object.keys(result.lives), ['3']);
   assert.deepEqual(result.lives[3], live);
   assert.equal(result.activeSlot, 3);
@@ -284,7 +286,7 @@ test('migrate: a v1 state with a live session moves it into lives and opens that
 test('migrate: a v1 state with live: null yields empty lives and no active slot', () => {
   const result = migrate({ v: 1, live: null });
 
-  assert.equal(result.v, 2);
+  assert.equal(result.v, 3);
   assert.deepEqual(result.lives, {});
   assert.equal(result.activeSlot, null);
   assert.ok(!('live' in result));
@@ -325,9 +327,43 @@ test('migrate: a v1 live session migrates even alongside legacy sessions needing
   assert.ok(!('rows' in result.sessions[0].cards[0]), 'legacy session cards are still slimmed');
 });
 
-test('migrate({v: 3}) still throws newer-version', () => {
+test('migrate({v: 4}) still throws newer-version', () => {
   assert.throws(
-    () => migrate({ v: 3 }),
+    () => migrate({ v: 4 }),
     (err) => err.message === 'newer-version'
   );
+});
+
+// ---------------------------------------------------------------------------
+// Schema v3: starting weights. Three numbers (body weight, bench, squat)
+// replace walking every lift one at a time; `bodyWeight` and `setupDone`
+// are new top-level keys so an existing v2 install sees the setup screen
+// exactly once, then never again.
+// ---------------------------------------------------------------------------
+
+test('migrate: a v2 state with no bodyWeight/setupDone gets both added (v2 -> v3)', () => {
+  const result = migrate({ v: 2, maxes: {}, lives: {}, activeSlot: null });
+
+  assert.equal(result.v, 3);
+  assert.equal(result.bodyWeight, 215);
+  assert.equal(result.setupDone, false);
+});
+
+test('migrate: idempotent on v3 -- a real bodyWeight/setupDone survive a second migrate', () => {
+  const once = migrate({ v: 2, bodyWeight: 180, setupDone: true });
+  const twice = migrate(once);
+
+  assert.equal(once.v, 3);
+  assert.equal(once.bodyWeight, 180);
+  assert.equal(once.setupDone, true);
+  assert.equal(twice.bodyWeight, 180);
+  assert.equal(twice.setupDone, true);
+});
+
+test('migrate: a v1 state chains all the way to v3 with bodyWeight/setupDone defaults', () => {
+  const result = migrate({ v: 1, maxes: {} });
+
+  assert.equal(result.v, 3);
+  assert.equal(result.bodyWeight, 215);
+  assert.equal(result.setupDone, false);
 });
