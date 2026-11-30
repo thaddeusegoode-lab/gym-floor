@@ -428,6 +428,7 @@ function fakeSheetRoot() {
     querySelector(sel) {
       if (sel === '.sheet') return sheet;
       if (sel === '.backdrop') return backdrop;
+      if (sel === '.sheet #sheet-title') return title;
       return null;
     },
   };
@@ -480,4 +481,38 @@ test('bindMaxes / bindEditWeek pass the open sheet identity to bindSheet', () =>
   const ewSrc = fs.readFileSync(new URL('../src/ui/editweek.js', import.meta.url), 'utf8');
   assert.match(maxesSrc, /bindSheet\(root, \{[^}]*sheetId/s, 'Maxes names its sheet');
   assert.match(ewSrc, /bindSheet\(root, \{[^}]*sheetId/s, 'Edit week names its sheet');
+});
+
+test('bindSheet: a second render inside the opening frame still gets the focus move, once', () => {
+  // Any other `store.set` in the same task re-renders the screen (the
+  // app's own visibilitychange listener does exactly this), so the node
+  // the animation frame captured is detached by the time it runs. With a
+  // real rAF the frame is deferred, so this one is too.
+  const frames = [];
+  const realRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+
+  try {
+    const first = fakeSheetRoot();
+    bindSheet(first, { onClose() {}, sheetId: 'two-renders' });
+    assert.equal(frames.length, 1, 'the open scheduled a frame');
+
+    const second = fakeSheetRoot();
+    bindSheet(second, { onClose() {}, sheetId: 'two-renders' });
+    assert.equal(second.title.focused, 1, 'focus lands on the markup still on screen');
+
+    frames.forEach((fn) => fn());
+    assert.equal(first.title.focused, 0, 'and never on the detached one');
+
+    // A later tap inside the open sheet moves nothing.
+    const third = fakeSheetRoot();
+    bindSheet(third, { onClose() {}, sheetId: 'two-renders' });
+    assert.equal(third.title.focused, 0);
+  } finally {
+    if (realRaf === undefined) {
+      delete globalThis.requestAnimationFrame;
+    } else {
+      globalThis.requestAnimationFrame = realRaf;
+    }
+  }
 });

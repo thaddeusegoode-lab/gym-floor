@@ -37,12 +37,31 @@ export function renderSheet({ title, body }) {
 // ---------------------------------------------------------------------------
 let onScreenSheetId = null;
 
+// The open whose focus move has not happened yet. Kept apart from the id
+// above because one open can produce more than one render before the
+// frame runs (any other `store.set` in the same task re-renders the
+// screen, and the node the animation frame captured is detached by then).
+// The focus move belongs to the open, so it survives to whichever render
+// is still on screen -- and happens exactly once.
+let focusPendingFor = null;
+
 function isFreshOpen(sheetId) {
   if (sheetId === onScreenSheetId) {
     return false;
   }
   onScreenSheetId = sheetId;
   return true;
+}
+
+function moveFocusIn(root, sheetId) {
+  if (focusPendingFor !== sheetId) {
+    return;
+  }
+  focusPendingFor = null;
+  const titleEl = root.querySelector ? root.querySelector('.sheet #sheet-title') : null;
+  if (titleEl && typeof titleEl.focus === 'function') {
+    titleEl.focus();
+  }
 }
 
 /**
@@ -81,6 +100,7 @@ export function bindSheet(root, { onClose, sheetId }) {
   if (!sheetEl && !backdropEl) {
     // Nothing open on this screen: the next sheet to appear is an open.
     onScreenSheetId = null;
+    focusPendingFor = null;
     return;
   }
 
@@ -96,17 +116,18 @@ export function bindSheet(root, { onClose, sheetId }) {
   if (!fresh) {
     // Same sheet, new markup. Settling now -- in the task that wrote the
     // markup, before any paint -- is what keeps the 250ms slide from
-    // replaying on a stepper tap.
+    // replaying on a stepper tap. Focus only moves if this open's move is
+    // still owed (a second render inside the opening frame); a tap inside
+    // an open sheet leaves focus where it landed.
     settle();
+    moveFocusIn(root, sheetId);
     return;
   }
 
+  focusPendingFor = sheetId;
   const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => fn();
   schedule(() => {
     settle();
-    const titleEl = sheetEl && sheetEl.querySelector ? sheetEl.querySelector('#sheet-title') : null;
-    if (titleEl && typeof titleEl.focus === 'function') {
-      titleEl.focus();
-    }
+    moveFocusIn(root, sheetId);
   });
 }
