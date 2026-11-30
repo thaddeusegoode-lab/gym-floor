@@ -67,8 +67,8 @@ semantic signals. No light theme exists and none is planned. Every colour in
 ### Secondary
 
 - **Logged Green** (`--done` `#5CBE92`): a checked set's circle, Home's done
-  tick, the week rail's done segments, and `--done-wash` (22%) behind the 500ms
-  row flash.
+  tick on a card and on its row, the exercise strip's done check, and
+  `--done-wash` (22%) behind the 500ms row flash.
 - **Rest Amber** (`--rest` `#E0B264`): the rest bar's `m:ss rest`, over
   `--rest-wash` (22%) — 5.1:1 against its own fill.
 
@@ -172,11 +172,19 @@ Rhythm: 8px between rows, 18px above a section label (4px for a
 
 ### Gym-floor rules
 
-One primary button per session screen, 64px, at the bottom, thumb-reachable;
-secondary actions are quiet underlined links. Tap targets ≥44px. No text
-inputs, confirm dialogs or dismissable toasts in a session. Wake Lock held
-while `session` is current. Timers compute from timestamps, not interval
-counts, and vibrate 200ms at zero.
+One primary button per session screen, 64px, **at the bottom of the
+screen** — `.card-primary`, a `position: sticky; bottom: 0` band on
+`--ground` with one `--border` hairline above it and the safe area below,
+carrying the primary and the card's one quiet link. It is the card's last
+flow child, so it comes to rest at the end of the card and never
+permanently covers anything; on a tabbed screen (Redo setup) it sits at
+`calc(56px + env(safe-area-inset-bottom))` so the tab bar cannot cover it.
+Before 1.2.1 the primary was at the bottom of the *document*: y 1007 on a
+plain lift card in an 812px viewport, y 1237 on the superset, so every
+card cost a ~260px scroll before the one button existed. Tap targets ≥44px.
+No text inputs, confirm dialogs or dismissable toasts in a session. Wake
+Lock held while `session` is current. Timers compute from timestamps, not
+interval counts, and vibrate 200ms at zero.
 
 ### One picker per screen, and nothing locked
 
@@ -184,17 +192,28 @@ Home asks "which workout" **once**. The `week-strip` under the "This week"
 headline is that picker: seven snap-scrolling cards, in `orderedWeek` order,
 so Henry can jump to any of the seven, not only the recommended one. `next`
 reads `--text` on the number plus a `--border-strong` edge, never an accent
-border (finding 12). The `week-list` below it is status-only — number,
-stacked groups, a done check or a `Resume` word — with no tap target of its
-own; the one exception is the primary row, which carries the full-width
-`Start`/`Resume` button, Home's one accent. Two full pickers for one
-question was the earlier mistake; stating the same seven workouts twice
-without a second picker is its fix.
+border (finding 12). The `week-list` below it reads as status — number,
+stacked groups, a done check, a `Resume` or a `Partial` word — and every
+unfinished row is also a `<button>` on its own slot, with the strip's
+action and a `›` to say so; the primary row is the one that carries the
+full-width `Start`/`Resume` button, Home's one accent. 1.2.0 made the rows
+inert to ask "which workout" once, and the 2026-11-29 audit's verdict (F6)
+was that the shape asks it anyway: 34px numbers, full width, directly under
+a row of the same shape that *is* the primary, and only ~2.6 of the seven
+strip cards fit at 375px. Two pickers is still the wrong answer to one
+question — so the list stays a list, and the chevron is the whole of the
+difference.
+
+A slot has three states, not two: `done` (a check, and the card stops being
+a control), in progress (`Resume`), and `Partial` — the most recent session
+this week was saved as partial (`lastStatusForSlot`). `Partial` is muted
+like the other two, the slot stays tappable, and a partial never counts
+toward `n OF m RECOMMENDED`. When more than one workout is in progress,
+Home's headline area carries one muted line, `2 workouts in progress`.
 
 The session screen asks "which exercise" the same way: an `ex-strip` under
 the top bar, the same grammar at a smaller size (`workout-num`, a two-word
-lift name or one-word core move, one state), one card per exercise, each one
-tappable. `current` takes the same `--border-strong` edge and `--text` that
+exercise name, one state), one card per exercise, each one tappable. `current` takes the same `--border-strong` edge and `--text` that
 `next` takes on Home.
 
 **Nothing is unavailable because something else is open.** Any number of
@@ -230,24 +249,31 @@ a hue change on a label alone.
   below, 12–14px padding, with `border: 1px solid transparent` and
   `border-left: 3px solid transparent` both reserved so state colours an edge
   without reflow. Every row with an action is a real `<button>`; a row with no
-  action (a done slot on Home) is not a control, and carries `aria-disabled`.
-- **Week rail**: seven 4px segments, `--done` for done, `--text` for now,
-  `--border-strong` for recommended, `--border` for extra. `aria-hidden` — the
-  rows below say all of it in words.
+  action (a done slot on Home) is a plain `<div>`, not a control. The week
+  strip's *card* for a done slot is the exception: it stays a `<button>` with
+  `aria-disabled="true"` so the strip's seven cards keep one shape. The
+  2026-11-29 audit calls that inconsistent (F31); 1.2.1 left it standing
+  rather than decide it in passing.
 - **Exercise strip** (`ex-strip` / `ex-card`, session): the week strip's card
-  at 96×66 with 8px gaps — `workout-num`, a 12px Condensed name, and a state
-  pinned bottom-right (a `--done` check, a `--muted` `skipped`, or nothing).
+  at 96×66 with 8px gaps — `workout-num`, a 12px Condensed name clamped to
+  two lines, and a state pinned bottom-right (a `--done` check, a `--muted`
+  `skipped`, a `--muted` `2/4` for a card part-way through, or nothing).
   The 66px floor reserves the state slot so resolving a card never reflows
   the row. `role="group"`, each card `aria-label`'d with its number, name and
-  state, the current one `aria-current="step"`.
+  state, the current one `aria-current="step"` — and `current`'s edge applies
+  on top of any of them.
 - **Card header** (every card in a session): `.card-name` 34px, optional
   `.card-sub` 22px, `.card-tag` 14px muted, then a 1:1 well, then `.card-last`.
   Cardio uses it too; its well holds `REMAINING` + the 56px clock, because a
   treadmill has no mannequin.
 - **Buttons**: primary is full-width 64px, accent fill, `--text-on-accent`
-  label, Condensed 700 22px, 12px radius, one per screen. Outline controls are
-  ≥44px, `--surface-2` fill, 1px `--border-strong`, 10px radius, Condensed 600
-  14px — one family, one boundary colour, all of it ≥3:1.
+  label, Condensed 700 22px, 12px radius, one per screen, and on a session
+  screen it rides the `.card-primary` band. Outline controls are ≥44px,
+  `--surface-2` fill, 1px `--border-strong`, 10px radius, Condensed 600 14px
+  — one family, one boundary colour, all of it ≥3:1. `.btn-secondary` is
+  that family full-width: the cardio card's `Pause`/`Resume` takes it the
+  moment `Done` is earned, because then `Done` is the thing to do next and
+  only one control on a screen may say so.
 - **Chip / pill**: a selected filter chip or tier pill is `--surface-2` with
   `--text`; unselected is transparent with `--muted`. Set chips are borderless
   17px/500 buttons that open a −/+ stepper.
@@ -284,7 +310,7 @@ a hue change on a label alone.
 | `.tab-icon svg`, `.howto .chev` | state change | 120ms | `ease` | none |
 | `.check.pop` | checked <800ms ago | 260ms | `ease-out` | none |
 | `.row.flash` | checked <800ms ago | 500ms | `ease-out` | **kept** (colour only) |
-| `.sheet` / `.backdrop` | open | 250ms | `ease` | none |
+| `.sheet` / `.backdrop` | open only, never a re-render | 250ms | `ease` | none |
 | `.rest-fill` | 1s tick | 1000ms | `linear` | none (the patch steps it) |
 | figure WebP | always | loop | — | still frame via `<picture>` |
 

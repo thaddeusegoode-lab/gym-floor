@@ -7,8 +7,8 @@
 // Edit this file, then run `npm run stamp` (or `npm test`, which runs it
 // first) to regenerate sw.js. Do not hand-edit sw.js.
 
-const VERSION = '1.2.0';
-const CACHE_NAME = 'gym-floor-1.2.0';
+const VERSION = '1.2.1';
+const CACHE_NAME = 'gym-floor-1.2.1';
 const PRECACHE = ["./","./index.html","./manifest.webmanifest","./assets/fonts/barlow-400.woff2","./assets/fonts/barlow-500.woff2","./assets/fonts/barlow-condensed-600.woff2","./assets/fonts/barlow-condensed-700.woff2","./assets/icons/icon-192.png","./assets/icons/icon-512.png","./assets/icons/apple-touch-icon.png","./assets/icons/icon.svg","./assets/exercises.json","./src/export.js","./src/maxes.js","./src/percent.js","./src/program.js","./src/progression.js","./src/schema.js","./src/session.js","./src/store.js","./src/timer.js","./src/ui/app.css","./src/ui/app.js","./src/ui/cardio.js","./src/ui/dom.js","./src/ui/done.js","./src/ui/editweek.js","./src/ui/figure.js","./src/ui/history.js","./src/ui/home.js","./src/ui/lift.js","./src/ui/maxes.js","./src/ui/session.js","./src/ui/sheet.js","./src/ui/tabs.js","./src/ui/text.js","./src/ui/tokens.css","./src/ui/wakelock.js","./src/version.js","./src/warm.js","./src/week.js"];
 
 function cacheable(response) {
