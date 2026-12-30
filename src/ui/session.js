@@ -59,6 +59,7 @@ function exLabel(card) {
     return 'Superset';
   }
   if (card.type === 'cardio') {
+    if (card.coached) return LIFTS[card.exerciseIds[0]].name;
     return 'Cardio';
   }
   if (card.type === 'core') {

@@ -370,7 +370,9 @@ export function renderLiftCard(state, card, { now }) {
   // and the button are on screen together; how-to follows the sets.
   if (card.coached) {
     const last = lastSets(state, activeExerciseId).length ? h`<div class="card-last">${lastLine}</div>` : '';
-    return h`<div class="lift-card coached">
+    // More words, smaller picture: the set being done stays on screen.
+    const words = (card.cue || '').length + (card.find && !card.rows.some((r) => r.checked) ? 90 : 0);
+    return h`<div class="lift-card coached${words > 70 ? ' wordy' : ''}">
       ${raw(header)}
       ${raw(figure)}
       ${raw(last)}

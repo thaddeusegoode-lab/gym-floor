@@ -2337,11 +2337,13 @@ button.ew-open {
 .coached .clock-well { aspect-ratio: auto; height: 25vh; min-height: 0; }
 /* The set being done has to be on screen with the animation and the button. */
 .coached .figure { max-height: 25vh; }
+.coached.wordy .figure { max-height: 16vh; }
 .coached .coach-note { margin: 8px 0; padding: 10px 14px; }
 .coached .sets-area { margin-top: 10px; }
 @media (max-height: 700px) {
   .coached { padding-top: 8px; }
   .coached .figure { max-height: 100px; margin-bottom: 6px; }
+  .coached.wordy .figure { max-height: 60px; }
   .coached .coach-note { margin: 6px 0; padding: 6px 12px; font-size: var(--fs-14); }
   .coached .sets-area { margin-top: 6px; }
   .coached .card-primary { padding-top: 6px; padding-bottom: calc(2px + env(safe-area-inset-bottom)); }
