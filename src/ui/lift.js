@@ -15,13 +15,14 @@ import {
   cardDone,
   advance,
   lastSets,
+  picksWeight,
   touch,
 } from '../session.js';
 import { remaining, format } from '../timer.js';
 import { resolveMax } from '../maxes.js';
-import { PCT } from '../percent.js';
+import { PCT, PICK_STEP } from '../percent.js';
 import { renderFigure, renderHowTo } from './figure.js';
-import { capitalize } from './text.js';
+import { capitalize, pickWeightText } from './text.js';
 import { renderTwoTap, isArmed } from './confirm.js';
 
 const REST_MS = 90000;
@@ -136,21 +137,47 @@ function lastTimeLine(state, exerciseId, unit) {
   }
 
   const weights = sets.map((s) => s.weight);
+  // Sets logged without picking a weight (`picksWeight` rows).
+  if (weights.every((w) => w === null)) {
+    return `Last time ${sets.map((s) => s.reps).join(' · ')} reps`;
+  }
   const allEqual = weights.every((w) => w === weights[0]);
   if (allEqual) {
     return `Last time ${weights[0]} × ${sets.map((s) => s.reps).join(' · ')}`;
   }
-  return `Last time ${sets.map((s) => `${s.weight}×${s.reps}`).join(' · ')}`;
+  return `Last time ${sets.map((s) => (s.weight === null ? `${s.reps} reps` : `${s.weight}×${s.reps}`)).join(' · ')}`;
 }
 
-function percentLineHtml(state, exerciseId, row) {
+// Stands in for the percent line when the target is under the lightest the
+// equipment loads to: says so, and what to do instead of loading it.
+function pickWeightHtml(exerciseId, row, named) {
+  const lift = LIFTS[exerciseId];
+  const text = pickWeightText(lift, row.aim);
+  const line = named ? `${lift.name}: ${text}` : capitalize(text);
+  return h`<div class="pct-line pick-line">${line} <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`;
+}
+
+// The other half of a superset is loaded before the first set, so its
+// guidance cannot wait until that half is the active one.
+function otherHalfHtml(card, activeExerciseId) {
+  if (card.type !== 'superset') {
+    return '';
+  }
+  const row = card.rows.find(
+    (r) => r.exerciseId !== activeExerciseId && !r.checked && picksWeight(r)
+  );
+  return row ? pickWeightHtml(row.exerciseId, row, true) : '';
+}
+
+function percentLineHtml(state, exerciseId, row, named) {
   const pct = Math.round(PCT[row.prescribedReps] * 100);
   const { max, source } = resolveMax(state, exerciseId);
   // 1.3.0: an estimated max says so inline, since it was derived off the
   // bench/squat anchor rather than set by Henry -- a different fact from a
   // max he actually entered, and `Adjust` is exactly how to replace it.
-  const line =
-    source === 'estimated'
+  const line = picksWeight(row)
+    ? pickWeightHtml(exerciseId, row, named)
+    : source === 'estimated'
       ? h`<div class="pct-line">${row.weight} lb is ${pct}% of your estimated ${max} max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`
       : h`<div class="pct-line">${row.weight} lb is ${pct}% of your ${max} lb max · <button type="button" class="link" data-adjust="${exerciseId}">Adjust</button></div>`;
 
@@ -166,6 +193,7 @@ function percentLineHtml(state, exerciseId, row) {
 function chipText(row) {
   if (row.unit === 'seconds') return `${row.reps} s`;
   if (row.unit === 'reps') return `${row.reps} reps`;
+  if (row.weight === null) return row.checked ? `${row.reps} reps` : `Pick weight × ${row.reps}`;
   return `${row.weight} lb × ${row.reps}`;
 }
 
@@ -176,11 +204,11 @@ function stepperHtml(row, rowIndex) {
   const repsName = row.unit === 'seconds' ? 'Seconds' : 'Reps';
   const repButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="-1" aria-label="${repsName} −1">−</button><button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="1" aria-label="${repsName} +1">+</button>`;
 
-  if (row.weight === null) {
+  if (row.weight === null && !picksWeight(row)) {
     return h`<div class="stepper">${raw(repButtons)}</div>`;
   }
 
-  const step = LIFTS[row.exerciseId].step;
+  const step = picksWeight(row) ? PICK_STEP : LIFTS[row.exerciseId].step;
   const weightButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="-1" aria-label="Weight −${step} lb">−${step}</button><button type="button" class="step" data-step="${rowIndex}" data-field="weight" data-delta="1" aria-label="Weight +${step} lb">+${step}</button>`;
   return h`<div class="stepper">${raw(weightButtons)}${raw(repButtons)}</div>`;
 }
@@ -323,7 +351,11 @@ export function renderLiftCard(state, card, { now }) {
 
   const figure = figureSection(card, state, activeExerciseId);
   const lastLine = lastTimeLine(state, activeExerciseId, unit);
-  const pctSection = card.type === 'core' ? '' : percentLineHtml(state, activeExerciseId, activeExRow);
+  const pctSection =
+    card.type === 'core'
+      ? ''
+      : percentLineHtml(state, activeExerciseId, activeExRow, card.type === 'superset') +
+        otherHalfHtml(card, activeExerciseId);
   const howto = renderHowTo(activeExerciseId, state.ui && state.ui.exercises);
 
   const restingIndex = restingRowIndex(card, now);

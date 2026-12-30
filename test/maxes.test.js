@@ -174,10 +174,10 @@ describe('maxes', () => {
   });
 });
 
-test('nudgeMax: floors at the lift min, not at one step', () => {
+test('nudgeMax: floors at one step, so a max lighter than the empty bar can be set', () => {
   let state = defaultState();
   for (let i = 0; i < 60; i++) {
     state = nudgeMax(state, 'barbell-bench-press', -1);
   }
-  assert.equal(resolveMax(state, 'barbell-bench-press').max, LIFTS['barbell-bench-press'].min);
+  assert.equal(resolveMax(state, 'barbell-bench-press').max, LIFTS['barbell-bench-press'].step);
 });

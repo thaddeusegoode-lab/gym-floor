@@ -921,6 +921,11 @@ button.ew-open {
   margin: -4px 0 10px;
 }
 
+/* An instruction rather than a footnote, so it reads at body contrast. */
+.lift-card .pct-line.pick-line {
+  font-size: var(--fs-14);
+  color: var(--text);
+}
 
 .lift-card .earned {
   display: inline-block;

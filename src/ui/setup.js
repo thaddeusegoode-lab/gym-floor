@@ -4,7 +4,9 @@
 // (everything else cascades, see src/maxes.js's estimateFor).
 
 import { h, raw, on } from './dom.js';
+import { LIFTS } from '../program.js';
 import { resolveMax } from '../maxes.js';
+import { loadText } from './text.js';
 import { startRedoSetup } from './maxes.js';
 import { templateMaxes, applyStartingWeights, skipSetup, previewFor, setupAction } from '../setup.js';
 
@@ -73,8 +75,8 @@ function previewHtml(state, setupUi) {
   const otherLift = derivedCount === 1 ? 'lift' : 'lifts';
 
   return h`<div class="max-preview setup-preview">
-    <div>Bench day &middot; ${benchSet.sets} sets of ${benchSet.reps} at ${benchSet.weight} lb</div>
-    <div>Squat day &middot; ${squatSet.sets} sets of ${squatSet.reps} at ${squatSet.weight} lb</div>
+    <div>Bench day &middot; ${benchSet.sets} sets of ${benchSet.reps} ${loadText(LIFTS[BENCH], benchSet)}</div>
+    <div>Squat day &middot; ${squatSet.sets} sets of ${squatSet.reps} ${loadText(LIFTS[SQUAT], squatSet)}</div>
     <div class="muted">${derivedCount} other ${raw(otherLift)} estimated from these</div>
   </div>`;
 }
