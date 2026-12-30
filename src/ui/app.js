@@ -15,6 +15,10 @@ import { renderTabs, bindTabs } from './tabs.js';
 import { acquire, release } from './wakelock.js';
 import { warmUrls } from '../warm.js';
 import { watchFigures } from './figure-retry.js';
+import { renderCoachHome, bindCoachHome } from './coach.js';
+import { coachToken, linkStorage } from '../coach/link.js';
+import { enterCoach } from '../coach/plan.js';
+import { createSync } from '../coach/sync.js';
 
 // ---------------------------------------------------------------------------
 // Screen registry. `nav.go` of any other name falls back to `home`
@@ -42,7 +46,7 @@ function screenFromHash() {
 // cannot: say what broke, hand over the JSON, and offer a deliberate
 // two-tap erase.
 // ---------------------------------------------------------------------------
-function renderRecovery(root, store, err) {
+function renderRecovery(root, store, err, storage) {
   const message = (err && err.message) || String(err);
 
   root.innerHTML = h`<div class="recover">
@@ -70,12 +74,12 @@ function renderRecovery(root, store, err) {
       el.textContent = 'Tap again to erase everything';
       return;
     }
-    localStorage.removeItem(STORAGE_KEY);
+    storage.removeItem(STORAGE_KEY);
     location.reload();
   });
 }
 
-function createNav(store, root) {
+function createNav(store, root, storage) {
   const nav = {
     current: { screen: 'home', params: {} },
     // Renders exactly once per navigation: if the hash needs to change,
@@ -154,7 +158,7 @@ function createNav(store, root) {
 
     try {
       const screenHtml = SCREENS[screen].render(state, nav.current.params);
-      const tabsHtml = showTabs ? renderTabs(screen) : '';
+      const tabsHtml = showTabs ? renderTabs(screen, Boolean(state.coach)) : '';
       const enterClass = isNewScreen ? ' enter' : isNewCard ? ' card-in' : '';
       root.innerHTML = `<div class="screen-enter${enterClass}">${screenHtml}</div>${tabsHtml}`;
       root.classList.toggle('has-tabs', showTabs);
@@ -164,7 +168,7 @@ function createNav(store, root) {
         bindTabs(root, nav);
       }
     } catch (err) {
-      renderRecovery(root, store, err);
+      renderRecovery(root, store, err, storage);
       return;
     }
 
@@ -213,9 +217,19 @@ function boot() {
   // tap-feedback transitions in app.css.
   document.addEventListener('touchstart', () => {}, { passive: true });
 
+  const token = coachToken(location.pathname);
+  const storage = token ? linkStorage(localStorage, token) : localStorage;
+  if (token) {
+    // A coached client has two places to go; the rest belongs to the coach.
+    SCREENS.home = { render: renderCoachHome, bind: bindCoachHome };
+    delete SCREENS.maxes;
+    delete SCREENS.setup;
+    delete SCREENS.editweek;
+  }
+
   let state;
   try {
-    state = load(localStorage, new Date(now));
+    state = load(storage, new Date(now));
   } catch (err) {
     if (err.message === 'newer-version') {
       root.textContent =
@@ -225,6 +239,9 @@ function boot() {
     throw err;
   }
 
+  if (token && !state.coach) {
+    state = enterCoach(state);
+  }
   state = reconcileLive(ensureWeek(state, new Date(now)), now);
 
   // Headless/manual check only: seeds a live session on slot 3 so
@@ -234,7 +251,7 @@ function boot() {
     state = startSession(state, 3, now);
   }
 
-  const store = createStore(state, { storage: localStorage });
+  const store = createStore(state, { storage });
 
   fetch('./assets/exercises.json')
     .then((res) => res.json())
@@ -244,7 +261,7 @@ function boot() {
     .catch(() => {});
 
   watchFigures(document);
-  const nav = createNav(store, root);
+  const nav = createNav(store, root, storage);
   // An open session always wins: Henry reopening the app mid-workout wants
   // the card he was on. Otherwise, starting weights comes first -- a fresh
   // install (or one just migrated to v3) has not set a single weight yet, so
@@ -269,12 +286,47 @@ function boot() {
   // lift.js no longer keeps its own.
   // ---------------------------------------------------------------------
   let warmFigures = () => {}; // set below, where a service worker exists
+  let sync = () => {};
+  if (token) {
+    const send = createSync({
+      store,
+      // A re-render would take the keyboard away from a half-written note.
+      busy: () => {
+        const box = document.getElementById('coach-note');
+        return Boolean(box && (box === document.activeElement || box.value));
+      },
+    });
+    let plan = null;
+    let last = store.get().coach.last;
+    sync = () => send();
+    store.subscribe((s) => {
+      if (s.coach.plan !== plan) {
+        plan = s.coach.plan;
+        warmFigures();
+        // The workout that was open belonged to the plan this one replaced.
+        if (nav.current.screen === 'session' && !activeLive(s) && !(s.ui && s.ui.justFinishedId)) {
+          nav.go('home');
+        }
+      }
+      // A workout just ended, or its note was added.
+      if (s.coach.last !== last) {
+        last = s.coach.last;
+        sync();
+      }
+    });
+    window.addEventListener('online', sync);
+    setInterval(() => {
+      if (document.visibilityState === 'visible') sync();
+    }, 60000);
+    sync();
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') {
       return;
     }
     store.set((s) => reconcileLive(ensureWeek(s, new Date()), Date.now()));
     warmFigures();
+    sync();
   });
 
   // ---------------------------------------------------------------------

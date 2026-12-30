@@ -37,8 +37,10 @@ function tabHtml(tab, activeScreen) {
  * @param {string} activeScreen
  * @returns {string}
  */
-export function renderTabs(activeScreen) {
-  const itemsHtml = TABS.map((tab) => tabHtml(tab, activeScreen)).join('');
+export function renderTabs(activeScreen, coached = false) {
+  // The coach sets the maxes and the week, so a client has no use for those.
+  const tabs = coached ? TABS.filter((t) => t.screen === 'home' || t.screen === 'history') : TABS;
+  const itemsHtml = tabs.map((tab) => tabHtml(tab, activeScreen)).join('');
   return h`<nav class="tabs">${raw(itemsHtml)}</nav>`;
 }
 

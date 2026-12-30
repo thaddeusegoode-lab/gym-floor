@@ -38,6 +38,10 @@ export function weekKey(date) {
 // (same reference). `live` is carried through untouched either way.
 // ---------------------------------------------------------------------------
 export function ensureWeek(state, now) {
+  // A coach's week lasts until the next one is sent, not until Monday.
+  if (state.coach) {
+    return state;
+  }
   const key = weekKey(now);
   if (state.week.key === key) {
     return state;
@@ -63,6 +67,8 @@ export function pairingFor(pairingId) {
     PAIRINGS.find((p) => p.id === pairingId) || { id: pairingId, groups: ['?', '?'], lifts: [] }
   );
 }
+
+export const pairingLabel = (pairing) => pairing.groups.join(' + ');
 
 // ---------------------------------------------------------------------------
 // orderedWeek: rec slots first (in original relative order), then extra

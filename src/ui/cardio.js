@@ -3,8 +3,9 @@
 // the core cards that follow it.
 
 import { h, raw, on } from './dom.js';
-import { CARDIO, CORE } from '../program.js';
-import { pairingFor } from '../week.js';
+import { CARDIO, CORE, LIFTS } from '../program.js';
+import { coachLines, cantHtml } from './coach.js';
+import { pairingFor, pairingLabel } from '../week.js';
 import { format } from '../timer.js';
 import { capitalize } from './text.js';
 import { renderTwoTap, isArmed } from './confirm.js';
@@ -26,7 +27,7 @@ function elapsedMs(card, now) {
 }
 
 function remainingMsFor(card, now) {
-  return Math.max(0, CARDIO.minutes * 60000 - elapsedMs(card, now));
+  return Math.max(0, (card.minutes || CARDIO.minutes) * 60000 - elapsedMs(card, now));
 }
 
 function doneEnabledFor(card, now) {
@@ -57,7 +58,7 @@ export function patchCardioClock(root, card, now) {
   // quiet in the same tick -- two 64px red slabs 10px apart said nothing
   // about which one was next.
   const timer = root.querySelector('[data-primary]');
-  if (timer && timer.classList) {
+  if (timer && timer.classList && !card.coached) {
     timer.classList.toggle('btn-primary', !earned);
     timer.classList.toggle('btn-secondary', earned);
   }
@@ -101,7 +102,7 @@ export function cardioStrip(state, card) {
   // F24: same rule as the lift card's strip -- the pairing leads, the card
   // type trails.
   const pairing = pairingFor(live.pairingId);
-  return `${pairing.groups[0]} + ${pairing.groups[1]} · ${cardIndex + 1} of ${total} · Cardio`;
+  return `${pairingLabel(pairing)} · ${cardIndex + 1} of ${total}${card.coached ? '' : ' · Cardio'}`;
 }
 
 function thenCoreHtml(state) {
@@ -135,6 +136,9 @@ export function renderCardio(state, card, { now }) {
   // tick can reveal it with `patchCardioClock` instead of re-rendering.
   const earned = doneEnabledFor(card, now);
   const hiddenAttr = earned ? '' : ' hidden';
+  if (card.coached) {
+    return coachCardio(state, card, { remainingMs, cardioDone, timerLabel });
+  }
   const doneHtml = h`<button type="button" class="btn-primary" data-done${raw(hiddenAttr)}>Done</button>`;
 
   // F5: one red per session screen, and red means the next thing to do.
@@ -178,6 +182,25 @@ export function renderCardio(state, card, { now }) {
 // bind: wires up the rendered cardio card.
 // ---------------------------------------------------------------------------
 
+// A coach's cardio: the plan sets the minutes, the client picks the machine or
+// the street, and `Mark done` never waits for the timer.
+function coachCardio(state, card, { remainingMs, cardioDone, timerLabel }) {
+  const timer = cardioDone
+    ? ''
+    : h`<button type="button" class="btn-secondary" data-primary>${timerLabel} timer</button>`;
+  return h`<div class="cardio-card coached">
+    <h1 class="card-name">${LIFTS[card.exerciseIds[0]].name}</h1>
+    <div class="card-tag">${card.minutes} min</div>
+    <div class="clock-well"><span class="clock-label">${cardioDone ? 'Done' : 'Remaining'}</span><div class="cardio-clock">${format(remainingMs)}</div></div>
+    ${raw(coachLines(state, card))}
+    <div class="card-primary">
+      ${raw(timer)}
+      <button type="button" class="btn-primary" data-finished>Mark done</button>
+      ${raw(cantHtml())}
+    </div>
+  </div>`;
+}
+
 function act(store, updater) {
   store.set((s) => touch(updater(s), Date.now()));
 }
@@ -207,7 +230,11 @@ export function bindCardio(root, store, nav) {
     });
   });
 
-  on(root, '[data-done]', 'click', () => {
+  on(root, '[data-cant]', 'click', (evt, el) => {
+    act(store, (s) => advance(skipCard(s, activeLive(s).cardIndex, Date.now(), el.dataset.cant)));
+  });
+
+  on(root, '[data-done], [data-finished]', 'click', () => {
     act(store, (s) => advance(finishCardio(s, Date.now())));
   });
 
@@ -227,7 +254,13 @@ export function bindCardio(root, store, nav) {
     root.__tick = setInterval(() => {
       const now = Date.now();
       const live = activeLive(store.get());
-      const liveCard = live.cards[live.cardIndex];
+      const liveCard = live && live.cards[live.cardIndex];
+      // Cardio can be a coached workout's last card, or its only one.
+      if (!liveCard || liveCard.type !== 'cardio') {
+        clearInterval(root.__tick);
+        root.__tick = null;
+        return;
+      }
       const remainingMs = remainingMsFor(liveCard, now);
       const previous = root.__cardioLastRemaining;
       root.__cardioLastRemaining = remainingMs;

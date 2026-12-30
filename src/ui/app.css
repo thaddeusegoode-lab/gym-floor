@@ -2313,3 +2313,37 @@ button.ew-open {
 .recover-text:not(:empty) {
   margin-top: 16px;
 }
+
+/* ---------- Coached mode (src/ui/coach.js) ---------- */
+
+.coach-head { font-size: var(--fs-44); line-height: 1; margin: 4px 0; }
+.coach-count { margin: 0; }
+.coach-bar { display: flex; gap: 4px; margin: 14px 0 18px; }
+.coach-bar i { flex: 1; height: 10px; border-radius: 3px; background: var(--surface-2); }
+.coach-bar i.on { background: var(--done); }
+.coach-note { background: var(--surface); border-radius: 12px; padding: 12px 14px; margin: 12px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.coach-note b { display: block; font-size: var(--fs-14); color: var(--muted); }
+.coach-day { display: block; text-align: left; }
+.coach-day b { display: block; font-family: var(--font-display); font-size: var(--fs-22); font-weight: 600; line-height: 1.15; }
+.coach-day .muted, .coach-list { font-size: var(--fs-14); }
+.coach-list { display: block; margin: 6px 0 12px; }
+.coach-foot { font-size: var(--fs-14); margin: 18px 0 0; }
+.coach-ask { display: block; font-size: var(--fs-17); font-weight: 500; margin: 0 0 10px; }
+.coach-effort { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.coach-effort button { min-height: 72px; padding: 8px 4px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--text); font-family: var(--font-display); font-size: var(--fs-22); font-weight: 600; cursor: pointer; }
+.coach-effort span { display: block; font-family: var(--font-body); font-size: var(--fs-14); font-weight: 400; color: var(--muted); }
+.coach-text { width: 100%; min-height: 92px; margin-bottom: 12px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; resize: vertical; }
+/* Room under the clock for the coach's note. */
+.coached .clock-well { aspect-ratio: auto; height: 25vh; min-height: 0; }
+/* The set being done has to be on screen with the animation and the button. */
+.coached .figure { max-height: 25vh; }
+.coached .coach-note { margin: 8px 0; padding: 10px 14px; }
+.coached .sets-area { margin-top: 10px; }
+@media (max-height: 700px) {
+  .coached { padding-top: 8px; }
+  .coached .figure { max-height: 100px; margin-bottom: 6px; }
+  .coached .coach-note { margin: 6px 0; padding: 6px 12px; font-size: var(--fs-14); }
+  .coached .sets-area { margin-top: 6px; }
+  .coached .card-primary { padding-top: 6px; padding-bottom: calc(2px + env(safe-area-inset-bottom)); }
+  .coached .quiet-links { margin-top: 0; }
+}

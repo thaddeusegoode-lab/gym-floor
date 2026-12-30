@@ -106,6 +106,10 @@ function expectedSetsFor(session, card, exerciseId) {
  * @returns {Object} new state with updated adjusts and streaks
  */
 export function applyProgression(state, session) {
+  // The coach decides next week's weights.
+  if (state.coach) {
+    return state;
+  }
   const newAdjusts = { ...state.adjusts };
   const newStreaks = { ...state.streaks };
   const allSets = session.sets || [];

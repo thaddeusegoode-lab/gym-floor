@@ -8,7 +8,8 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
 `scripts/deploy.sh`). 293 tests. Awaiting Henry's three phone checks.
 
 ## Done
-- 2026-12-30 1.4.1: weak-signal fixes (app opens from its saved copy instead of waiting on a hung request; a figure that fails shows its still and retries; figures re-saved after an update, on reconnect and on return); not deployed
+- 2026-12-30 1.5.0: coached mode (README, Coached mode): a client link fills the app from a coach's plan and sends workouts back; nothing changes without a link; not deployed
+- 2026-12-30 1.4.1: weak-signal fixes (app opens from its saved copy instead of waiting on a hung request; a figure that fails shows its still and retries; figures re-saved after an update, on reconnect and on return); deployed
 - 2026-11-29 1.3.0: Starting weights screen (body weight, bench, squat; Beginner/Intermediate/Advanced presets; everything else derived), first-run routing, estimated label on lift cards, Fine-tune one by one kept as the long path; deployed
 - 2026-11-29 1.2.1: usability audit P0/P1 fixes (sticky primary always on screen, sheet animates once, stepper in view, Partial tag on Home, cardio single primary, rows tappable, started state in the exercise strip, set-numbered button labels, Skipped in History, tall-media cap); deployed
 - 2026-11-29 1.2.0: several workouts in progress at once (schema v2), exercise strip in sessions with jump-to-any, Finish workout link; deployed. Usability audit (browser-pane, 32 findings) committed; P0/P1 fixes next as 1.2.1

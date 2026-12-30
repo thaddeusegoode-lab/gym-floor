@@ -21,6 +21,7 @@ import { renderDone } from './done.js';
 import { isCardInView } from './home.js';
 import { renderTwoTap, isArmed, bindTwoTap } from './confirm.js';
 import { restartExercise, restartWorkout } from '../reset.js';
+import { renderLeft, bindLeft, unfinished, noteHtml, withNote } from './coach.js';
 
 // ---------------------------------------------------------------------------
 // Top bar: a quiet "‹ Week" back control (the session stays in
@@ -194,12 +195,16 @@ export function renderSession(state, params = {}) {
     return (
       topbarHtml(isCardio ? cardioStrip(state, card) : progressStrip(state, card)) +
       exStripHtml(live, live.cardIndex) +
-      restartWorkoutHtml(state) +
+      (state.coach ? '' : restartWorkoutHtml(state)) +
       (isCardio
         ? renderCardio(state, card, { now: Date.now() })
         : renderLiftCard(state, card, { now: Date.now() })) +
       finishLinkHtml(live)
     );
+  }
+
+  if (live && state.coach && unfinished(live) > 0) {
+    return topbarHtml(null) + exStripHtml(live, -1) + renderLeft(live);
   }
 
   if (live && live.cardIndex >= live.cards.length) {
@@ -212,7 +217,10 @@ export function renderSession(state, params = {}) {
   if (justFinishedId) {
     const session = state.sessions.find((s) => s.id === justFinishedId);
     if (session) {
-      return topbarHtml(null) + renderDone(summaryFromSession(session));
+      return (
+        topbarHtml(null) +
+        renderDone(summaryFromSession(session), state.coach ? noteHtml(state.coach.from) : '')
+      );
     }
   }
 
@@ -266,6 +274,11 @@ export function bindSession(root, store, nav) {
   const state = store.get();
   const live = activeLive(state);
 
+  if (live && live.cardIndex >= live.cards.length && state.coach && unfinished(live) > 0) {
+    bindLeft(root, store);
+    return;
+  }
+
   if (live && live.cardIndex >= live.cards.length) {
     store.set((s) => {
       const open = activeLive(s);
@@ -296,7 +309,10 @@ export function bindSession(root, store, nav) {
   }
 
   on(root, '[data-home]', 'click', () => {
-    store.set((s) => ({ ...s, ui: { ...(s.ui || {}), justFinishedId: null } }));
+    store.set((s) => {
+      const next = s.coach ? withNote(s, root) : s;
+      return { ...next, ui: { ...(next.ui || {}), justFinishedId: null } };
+    });
     nav.go('home');
   });
 }

@@ -57,6 +57,9 @@ function exerciseName(exerciseId) {
 }
 
 function coreUnit(exerciseId) {
+  if (LIFTS[exerciseId]) {
+    return LIFTS[exerciseId].unit === 'sec' ? 'seconds' : 'reps';
+  }
   const entry = CORE_POOL.find((e) => e.exerciseId === exerciseId);
   return entry && 'seconds' in entry ? 'seconds' : 'reps';
 }
@@ -81,7 +84,7 @@ function sessionRowHtml(session) {
     </div>
     <div class="hist-row-main">
       <span class="hist-pairing">${summary.pairingLabel}</span>
-      <span class="hist-workout">Workout ${String(n)}</span>
+      ${raw(session.label ? '' : h`<span class="hist-workout">Workout ${String(n)}</span>`)}
     </div>
     <div class="hist-row-bottom muted">
       <span class="hist-sets">${String(summary.sets)} ${plural(summary.sets, 'set')}</span>
@@ -95,7 +98,7 @@ function liftSlugsIn(sessions) {
   const slugs = [];
   for (const session of sessions) {
     for (const set of session.sets) {
-      if (LIFTS[set.exerciseId] && !seen.has(set.exerciseId)) {
+      if (LIFTS[set.exerciseId] && LIFTS[set.exerciseId].step && !seen.has(set.exerciseId)) {
         seen.add(set.exerciseId);
         slugs.push(set.exerciseId);
       }
@@ -165,6 +168,16 @@ function renderList(state) {
     armed: isArmed(state, 'clear-history'),
     tone: 'danger',
   });
+
+  // The coach has the record of a coached client; files and erasing would
+  // only put the phone out of step with it.
+  if (state.coach) {
+    return h`<div class="screen-history">
+      <h1 class="home-head">History</h1>
+      <div class="hist-list">${raw(bodyHtml)}</div>
+      ${raw(liftsSection)}
+    </div>`;
+  }
 
   return h`<div class="screen-history">
     <h1 class="home-head">History</h1>

@@ -24,9 +24,10 @@ function tileHtml(value, unit) {
  * @param {number} summary.lbMoved
  * @param {number} [summary.skipped] - exercises passed over
  * @param {number} summary.durationMs
+ * @param {string} [end] - markup in place of the button (a coached client's note)
  * @returns {string}
  */
-export function renderDone({ status, pairingLabel, sets, lbMoved, skipped = 0, durationMs }) {
+export function renderDone({ status, pairingLabel, sets, lbMoved, skipped = 0, durationMs }, end = '') {
   const headline = status === 'partial' ? 'Saved as partial' : 'Done';
   const lbFormatted = lbMoved.toLocaleString('en-US');
   // F29: how much of the workout was passed over belongs on the screen
@@ -41,6 +42,6 @@ export function renderDone({ status, pairingLabel, sets, lbMoved, skipped = 0, d
       ${raw(tileHtml(lbFormatted, 'lb moved'))}
       ${raw(tileHtml(formatDuration(durationMs), 'total'))}
     </div>
-    <button type="button" class="btn-primary" data-home>Back to home</button>
+    ${raw(end || '<button type="button" class="btn-primary" data-home>Back to home</button>')}
   </div>`;
 }

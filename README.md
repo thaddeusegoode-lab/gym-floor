@@ -57,6 +57,20 @@ apps/workout/scripts/deploy.sh
 
 The script will check that your working tree is clean and that `sw.js` is up to date, then use `git subtree` to push the app to the GitHub Pages repository.
 
+## Coached mode
+
+Opened from a client link (`/c/<token>/`), the app takes its week from a coach
+instead of `src/program.js`: exercises, sets, weights, rest and notes. Finished
+workouts are saved on the phone first, then sent. Everywhere else, including
+GitHub Pages, it is off and the app talks to no server.
+
+- `src/coach/link.js`: what counts as a client link, and its own storage
+- `src/coach/plan.js`: the plan's shape, cards from it, the log it produces
+- `src/coach/sync.js`: sends workouts, fetches the plan, retries
+- `src/ui/coach.js`: the home screen and card parts only clients see
+
+The coach's server and page live in their own project, which copies this app.
+
 ## Installing on iPhone
 
 1. Open `https://thaddeusegoode-lab.github.io/gym-floor/` in Safari

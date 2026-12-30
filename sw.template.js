@@ -60,6 +60,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // A coached client's plan and workouts (src/coach/sync.js) are never cached.
+  if (url.pathname.includes('/api/')) {
+    return;
+  }
+
   // Figures: cache-first. They're immutable by id (never overwritten), so
   // once cached there is no reason to re-fetch them.
   if (url.pathname.includes('/assets/fig/')) {

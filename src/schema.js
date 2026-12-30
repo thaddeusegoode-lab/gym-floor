@@ -1,5 +1,6 @@
 import { DEFAULT_WEEK, PAIRING_IDS, PROGRAM_VERSION } from './program.js';
 import { slimCard } from './session.js';
+import { registerCoach } from './coach/plan.js';
 
 export const SCHEMA_V = 3;
 
@@ -99,6 +100,11 @@ function migrateSlot(slot, index) {
 export function migrate(raw) {
   if (raw.v > SCHEMA_V) {
     throw new Error('newer-version');
+  }
+
+  // A coach's workouts have to be known before their slots are validated.
+  if (raw.coach) {
+    registerCoach(raw.coach);
   }
 
   const defaults = defaultState();

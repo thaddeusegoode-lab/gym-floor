@@ -58,6 +58,10 @@ export function figureImgHtml(figureId, alt, { paused = false } = {}) {
  * @returns {string}
  */
 export function renderFigure({ figureId, alt = '', pill = null, paused = false }) {
+  // An exercise a coach typed in has no animation.
+  if (!figureId) {
+    return '';
+  }
   let pillHtml = '';
   if (pill) {
     const aAttr = pill.active === 'a' ? ' class="on"' : '';
@@ -95,7 +99,10 @@ function figureIdFor(slug) {
  */
 export function renderHowTo(slug, exercises) {
   const figureId = figureIdFor(slug);
-  const entry = exercises && figureId ? exercises[figureId] : undefined;
+  if (!figureId) {
+    return '';
+  }
+  const entry = exercises ? exercises[figureId] : undefined;
 
   let body;
   if (!entry) {

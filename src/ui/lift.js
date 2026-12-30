@@ -4,7 +4,7 @@
 
 import { h, raw, on, announce } from './dom.js';
 import { LIFTS, CORE } from '../program.js';
-import { pairingFor } from '../week.js';
+import { pairingFor, pairingLabel } from '../week.js';
 import {
   activeLive,
   activeRow,
@@ -23,6 +23,8 @@ import { PCT } from '../percent.js';
 import { renderFigure, renderHowTo } from './figure.js';
 import { capitalize } from './text.js';
 import { renderTwoTap, isArmed } from './confirm.js';
+import { coachTag, coachLines, coachStepper, effortHtml, cantHtml } from './coach.js';
+import { rate } from '../coach/plan.js';
 
 const REST_MS = 90000;
 
@@ -53,7 +55,7 @@ export function progressStrip(state, card) {
   // identity for the last four cards of every session -- a glance could
   // not tell you which workout you were in. The pairing leads, always.
   const pairing = pairingFor(live.pairingId);
-  const groups = `${pairing.groups[0]} + ${pairing.groups[1]}`;
+  const groups = pairingLabel(pairing);
   const suffix =
     card.type === 'superset' ? ' · Superset' : card.type === 'core' ? ' · Core' : '';
   return `${groups} · ${n}${suffix}`;
@@ -70,6 +72,9 @@ function headerHtml(card) {
     return h`<h1 class="card-name">${infoA.name}</h1><div class="card-sub">+ ${infoB.name}</div><div class="card-tag">${groups} · ${equip}</div>`;
   }
   const info = exerciseInfo(card.exerciseIds[0]);
+  if (card.coached) {
+    return h`<h1 class="card-name">${info.name}</h1><div class="card-tag">${coachTag(card.exerciseIds[0])}</div>`;
+  }
   return h`<h1 class="card-name">${info.name}</h1><div class="card-tag">${info.group} · ${capitalize(info.equipment)}</div>`;
 }
 
@@ -172,7 +177,10 @@ function chipText(row) {
 // F17: four unlabelled glyphs (`-5 +5 - +`) with no accessible name at
 // all. The names say which field each one moves, and by how much; a
 // seconds row steps seconds, not reps.
-function stepperHtml(row, rowIndex) {
+function stepperHtml(row, rowIndex, coached) {
+  if (coached) {
+    return coachStepper(row, rowIndex, LIFTS[row.exerciseId].step);
+  }
   const repsName = row.unit === 'seconds' ? 'Seconds' : 'Reps';
   const repButtons = h`<button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="-1" aria-label="${repsName} −1">−</button><button type="button" class="step" data-step="${rowIndex}" data-field="reps" data-delta="1" aria-label="${repsName} +1">+</button>`;
 
@@ -185,16 +193,16 @@ function stepperHtml(row, rowIndex) {
   return h`<div class="stepper">${raw(weightButtons)}${raw(repButtons)}</div>`;
 }
 
-function restPercent(restMs) {
-  return Math.round((restMs / REST_MS) * 100);
+function restPercent(restMs, total = REST_MS) {
+  return Math.round((restMs / total) * 100);
 }
 
 // `data-rest="<rowIndex>"` and `.rest-time` are the patch handles: the 1s
 // tick rewrites this bar in place (see `patchRest`) rather than re-rendering
 // the screen, which would restart the figure's WebP and snap the open
 // `<details class="howto">` shut every second.
-function restHtml(restMs, rowIndex) {
-  return h`<div class="rest" data-rest="${rowIndex}" role="timer" aria-live="off" aria-label="Rest"><div class="rest-fill" style="width:${restPercent(restMs)}%"></div><span class="rest-time">${format(restMs)} rest</span></div>`;
+function restHtml(restMs, rowIndex, total) {
+  return h`<div class="rest" data-rest="${rowIndex}" role="timer" aria-live="off" aria-label="Rest"><div class="rest-fill" style="width:${restPercent(restMs, total)}%"></div><span class="rest-time">${format(restMs)} rest</span></div>`;
 }
 
 /**
@@ -219,7 +227,7 @@ export function patchRest(root, card, now) {
     }
     const ms = remaining(row.restEndsAt, now);
     if (fill) {
-      fill.style.width = `${restPercent(ms)}%`;
+      fill.style.width = `${restPercent(ms, card.restMs)}%`;
     }
     if (label) {
       label.textContent = `${format(ms)} rest`;
@@ -266,9 +274,11 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex, restingIndex) {
   const label = card.type === 'superset' ? row.label : `Set ${row.label}`;
 
   const stepper = state.ui && state.ui.stepper;
-  const stepperOpen = Boolean(
-    stepper && stepper.cardIndex === cardIndex && stepper.rowIndex === rowIndex
-  );
+  // Coached: the set about to be done always shows its -/+ controls, so
+  // there is nothing to discover.
+  const stepperOpen =
+    Boolean(stepper && stepper.cardIndex === cardIndex && stepper.rowIndex === rowIndex) ||
+    Boolean(card.coached && rowIndex === activeRow(card));
 
   if (stepperOpen) classes.push('stepper-open');
 
@@ -281,8 +291,8 @@ function rowHtml(card, row, rowIndex, now, state, cardIndex, restingIndex) {
     <span class="set-label">${label}</span>
     <button type="button" class="chip" data-nudge="${rowIndex}">${chipText(row)}</button>
     <button type="button" class="${raw(checkClasses)}" data-check="${rowIndex}" aria-pressed="${row.checked ? 'true' : 'false'}" aria-label="${label} — ${chipText(row)}">${row.checked ? '✓' : ''}</button>
-    ${raw(stepperOpen ? stepperHtml(row, rowIndex) : '')}
-  </div>${raw(rowMs > 0 ? restHtml(rowMs, rowIndex) : '')}`;
+    ${raw(stepperOpen ? stepperHtml(row, rowIndex, card.coached) : '')}
+  </div>${raw(rowMs > 0 ? restHtml(rowMs, rowIndex, card.restMs) : '')}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -323,7 +333,11 @@ export function renderLiftCard(state, card, { now }) {
 
   const figure = figureSection(card, state, activeExerciseId);
   const lastLine = lastTimeLine(state, activeExerciseId, unit);
-  const pctSection = card.type === 'core' ? '' : percentLineHtml(state, activeExerciseId, activeExRow);
+  const pctSection = card.coached
+    ? coachLines(state, card)
+    : card.type === 'core'
+      ? ''
+      : percentLineHtml(state, activeExerciseId, activeExRow);
   const howto = renderHowTo(activeExerciseId, state.ui && state.ui.exercises);
 
   const restingIndex = restingRowIndex(card, now);
@@ -338,6 +352,38 @@ export function renderLiftCard(state, card, { now }) {
     armed: isArmed(state, 'restart-exercise'),
   });
 
+  const askEffort = card.coached && !card.skipped && !card.effort && activeRow(card) === null;
+  const primaryHtml = askEffort
+    ? effortHtml()
+    : h`<button type="button" class="btn-primary" data-primary>${primaryLabel}</button>`;
+  const linksHtml = card.coached
+    ? askEffort
+      ? ''
+      : cantHtml()
+    : h`<div class="quiet-links">
+        <button type="button" class="link-block" data-skip>Skip exercise</button>
+        <span class="dot" aria-hidden="true">&middot;</span>
+        ${raw(restartHtml)}
+      </div>`;
+
+  // Coached: the set being done sits right under the animation, so its weight
+  // and the button are on screen together; how-to follows the sets.
+  if (card.coached) {
+    const last = lastSets(state, activeExerciseId).length ? h`<div class="card-last">${lastLine}</div>` : '';
+    return h`<div class="lift-card coached">
+      ${raw(header)}
+      ${raw(figure)}
+      ${raw(last)}
+      ${raw(pctSection)}
+      <div class="sets-area">${raw(rowsHtml)}</div>
+      ${raw(howto)}
+      <div class="card-primary">
+        ${raw(primaryHtml)}
+        ${raw(linksHtml)}
+      </div>
+    </div>`;
+  }
+
   return h`<div class="lift-card">
     ${raw(header)}
     ${raw(figure)}
@@ -346,12 +392,8 @@ export function renderLiftCard(state, card, { now }) {
     ${raw(howto)}
     <div class="sets-area">${raw(rowsHtml)}</div>
     <div class="card-primary">
-      <button type="button" class="btn-primary" data-primary>${primaryLabel}</button>
-      <div class="quiet-links">
-        <button type="button" class="link-block" data-skip>Skip exercise</button>
-        <span class="dot" aria-hidden="true">&middot;</span>
-        ${raw(restartHtml)}
-      </div>
+      ${raw(primaryHtml)}
+      ${raw(linksHtml)}
     </div>
   </div>`;
 }
@@ -416,8 +458,8 @@ export function primaryAction(state, now) {
   return closeStepper(state);
 }
 
-export function skipAction(state, now) {
-  return closeStepper(advance(skipCard(state, activeLive(state).cardIndex, now)));
+export function skipAction(state, now, reason = null) {
+  return closeStepper(advance(skipCard(state, activeLive(state).cardIndex, now, reason)));
 }
 
 /**
@@ -489,6 +531,14 @@ export function bindLiftCard(root, store, nav) {
 
   on(root, '[data-skip]', 'click', () => {
     act(store, (s) => skipAction(s, Date.now()));
+  });
+
+  on(root, '[data-effort]', 'click', (evt, el) => {
+    act(store, (s) => rate(s, el.dataset.effort));
+  });
+
+  on(root, '[data-cant]', 'click', (evt, el) => {
+    act(store, (s) => skipAction(s, Date.now(), el.dataset.cant));
   });
 
   on(root, '[data-adjust]', 'click', (evt, el) => {

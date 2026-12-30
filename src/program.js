@@ -679,3 +679,21 @@ export const DEFAULT_WEEK = [
   { pairingId: 'chest-back', tier: 'extra' },
   { pairingId: 'quads-shoulders', tier: 'extra' },
 ];
+
+/**
+ * Adds a coach's exercises and workouts to the program (coached mode only;
+ * see src/coach/plan.js). Everything that looks a lift or a workout up by id
+ * then works on them unchanged.
+ */
+export function registerProgram({ lifts, pairings }) {
+  Object.assign(LIFTS, lifts);
+  for (const pairing of pairings) {
+    const at = PAIRINGS.findIndex((p) => p.id === pairing.id);
+    if (at === -1) {
+      PAIRINGS.push(pairing);
+      PAIRING_IDS.push(pairing.id);
+    } else {
+      PAIRINGS[at] = pairing;
+    }
+  }
+}

@@ -1,8 +1,9 @@
 import { PAIRINGS, LIFTS, CORE_POOL, CARDIO, PROGRAM_VERSION } from './program.js';
 import { workingWeight } from './percent.js';
 import { resolveMax } from './maxes.js';
-import { ensureWeek, weekKey } from './week.js';
+import { ensureWeek, pairingLabel, weekKey } from './week.js';
 import { applyProgression } from './progression.js';
+import { planCards, queueLog } from './coach/plan.js';
 
 const REST_MS = 90000;
 const RECONCILE_MS = 6 * 60 * 60 * 1000;
@@ -142,6 +143,9 @@ function buildCoreCard(entry) {
  */
 export function buildCards(state, pairingId) {
   const pairing = PAIRINGS.find((p) => p.id === pairingId);
+  if (pairing.items) {
+    return planCards(pairing.items, makeRow);
+  }
   const cards = [];
   for (let i = 0; i < 3; i++) {
     cards.push(buildLiftCard(state, pairing.lifts[i]));
@@ -204,6 +208,7 @@ export function startSession(state, slotIndex, now) {
 
   const slot = ensured.week.slots[slotIndex];
   const cards = buildCards(ensured, slot.pairingId);
+  const { planId, dayId, groups } = PAIRINGS.find((p) => p.id === slot.pairingId);
   const live = {
     id: 's' + now,
     startedAt: now,
@@ -214,6 +219,9 @@ export function startSession(state, slotIndex, now) {
     weekKey: ensured.week.key,
     cardIndex: 0,
     cards,
+    // The label is kept because a coach's workout is gone from the program
+    // once the next plan arrives, and History still has to name it.
+    ...(planId ? { planId, dayId, label: groups[0] } : {}),
   };
   return { ...ensured, lives: { ...ensured.lives, [slotIndex]: live }, activeSlot: slotIndex };
 }
@@ -278,7 +286,7 @@ export function checkRow(state, cardIndex, rowIndex, now) {
         ...row,
         checked: true,
         checkedAt: now,
-        restEndsAt: isSupersetA ? null : now + REST_MS,
+        restEndsAt: isSupersetA ? null : now + (card.restMs || REST_MS),
       };
     });
     return { ...card, rows };
@@ -320,9 +328,11 @@ export function nudgeRow(state, cardIndex, rowIndex, field, delta) {
     const { step, min } = LIFTS[row.exerciseId];
     // Floor at the lightest the equipment loads to, not at one step.
     const next = Math.max(min, row.weight + step * delta);
+    // Coached: the sets still to come follow, so a weight is picked once.
+    const follows = (r, ri) => ri === rowIndex || (card.coached && ri > rowIndex && !r.checked);
     return updateLiveCard(state, cardIndex, (c) => ({
       ...c,
-      rows: c.rows.map((r, ri) => (ri === rowIndex ? { ...r, weight: next } : r)),
+      rows: c.rows.map((r, ri) => (follows(r, ri) ? { ...r, weight: next } : r)),
     }));
   }
 
@@ -342,11 +352,12 @@ export function nudgeRow(state, cardIndex, rowIndex, field, delta) {
  * it stay checked -- those sets happened, and `finishSession` logs them
  * alongside the skip entry. Touches the live session.
  */
-export function skipCard(state, cardIndex, now) {
+export function skipCard(state, cardIndex, now, reason = null) {
   const next = updateLiveCard(state, cardIndex, (card) => ({
     ...card,
     skipped: true,
     skippedAt: now,
+    ...(reason ? { skipReason: reason } : {}),
   }));
   return putLive(next, { ...activeLive(next), lastTouchedAt: now });
 }
@@ -365,7 +376,12 @@ export function cardDone(card) {
   return card.rows.every((r) => r.checked);
 }
 
-function findCardioIndex(cards) {
+// The cardio card on screen, else the session's first: a coach's workout can
+// hold more than one.
+function findCardioIndex({ cards, cardIndex }) {
+  if (cards[cardIndex] && cards[cardIndex].type === 'cardio') {
+    return cardIndex;
+  }
   return cards.findIndex((c) => c.type === 'cardio');
 }
 
@@ -388,7 +404,7 @@ export function setCardioMachine(state, cardIndex, machine) {
  * Starts (or resumes) the cardio timer on the session's cardio card.
  */
 export function startCardio(state, now) {
-  const idx = findCardioIndex(activeLive(state).cards);
+  const idx = findCardioIndex(activeLive(state));
   const next = updateLiveCard(state, idx, (card) => ({ ...card, cardioStartedAt: now }));
   return putLive(next, { ...activeLive(next), lastTouchedAt: now });
 }
@@ -398,7 +414,7 @@ export function startCardio(state, now) {
  */
 export function pauseCardio(state, now) {
   const live = activeLive(state);
-  const idx = findCardioIndex(live.cards);
+  const idx = findCardioIndex(live);
   const card = live.cards[idx];
   if (card.cardioStartedAt === null) {
     return state;
@@ -418,7 +434,7 @@ export function pauseCardio(state, now) {
  */
 export function finishCardio(state, now) {
   const live = activeLive(state);
-  const idx = findCardioIndex(live.cards);
+  const idx = findCardioIndex(live);
   const card = live.cards[idx];
   const elapsed = card.cardioStartedAt !== null ? now - card.cardioStartedAt : 0;
   const next = updateLiveCard(state, idx, (c) => ({
@@ -533,10 +549,10 @@ export function finishSession(state, now, endedAt = now) {
     status,
     cards: live.cards.map(slimCard),
     sets,
-    cardio: {
-      machine: cardioCard.machine,
-      minutes: Math.round(cardioCard.cardioElapsedMs / 60000),
-    },
+    cardio: cardioCard
+      ? { machine: cardioCard.machine, minutes: Math.round(cardioCard.cardioElapsedMs / 60000) }
+      : null,
+    ...(live.label ? { label: live.label } : {}),
   };
 
   let week = ensured.week;
@@ -552,14 +568,11 @@ export function finishSession(state, now, endedAt = now) {
   const lives = { ...ensured.lives };
   delete lives[ensured.activeSlot];
 
-  return {
-    ...ensured,
-    week,
-    sessions: [...ensured.sessions, session],
-    lives,
-    activeSlot: null,
-    cardioMachine: cardioCard.machine,
-  };
+  const next = { ...ensured, week, sessions: [...ensured.sessions, session], lives, activeSlot: null };
+  if (ensured.coach) {
+    return queueLog(next, live, status, endedAt);
+  }
+  return { ...next, cardioMachine: cardioCard.machine };
 }
 
 /**
@@ -731,12 +744,15 @@ export function lastSets(state, slug) {
 // A session record keeps the pairingId it ran, and nothing repairs that
 // later: an imported session (or one from a build with pairings this one
 // does not have) must still render a History row.
-function pairingLabelFor(pairingId) {
+function pairingLabelFor({ pairingId, label }) {
+  if (label) {
+    return label;
+  }
   const pairing = PAIRINGS.find((p) => p.id === pairingId);
   if (!pairing) {
     return 'Unknown workout';
   }
-  return `${pairing.groups[0]} + ${pairing.groups[1]}`;
+  return pairingLabel(pairing);
 }
 
 /**
@@ -804,7 +820,7 @@ export function summaryFromLive(live, now) {
   const { sets, lbMoved } = tallyCards(live.cards);
   return {
     status: live.cards.every(cardDone) ? 'done' : 'partial',
-    pairingLabel: pairingLabelFor(live.pairingId),
+    pairingLabel: pairingLabelFor(live),
     sets,
     lbMoved,
     // F29: the Done screen never said how many exercises were passed over.
@@ -833,7 +849,7 @@ export function summaryFromSession(session) {
   }
   return {
     status: session.status === 'partial' ? 'partial' : 'done',
-    pairingLabel: pairingLabelFor(session.pairingId),
+    pairingLabel: pairingLabelFor(session),
     sets,
     lbMoved,
     skipped: (session.cards || []).filter((card) => card.skipped).length,

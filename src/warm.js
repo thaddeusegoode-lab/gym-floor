@@ -26,7 +26,7 @@ export function warmUrls(state) {
     }
   }
 
-  for (const { exerciseId } of CORE_POOL) {
+  for (const { exerciseId } of state.coach ? [] : CORE_POOL) {
     const core = CORE[exerciseId];
     if (core && core.figure) {
       figureIds.add(core.figure);
