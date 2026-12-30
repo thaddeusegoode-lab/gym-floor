@@ -33,8 +33,11 @@ export function warmUrls(state) {
     }
   }
 
-  return [...figureIds].flatMap((id) => [
-    `./assets/fig/${id}.webp`,
-    `./assets/fig/${id}-still.webp`,
-  ]);
+  // Stills first: they are small, and any picture beats none if the signal
+  // goes before the animations are in.
+  const ids = [...figureIds];
+  return [
+    ...ids.map((id) => `./assets/fig/${id}-still.webp`),
+    ...ids.map((id) => `./assets/fig/${id}.webp`),
+  ];
 }

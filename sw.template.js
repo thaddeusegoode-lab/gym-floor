@@ -11,6 +11,13 @@ const VERSION = '__VERSION__';
 const CACHE_NAME = 'gym-floor-__VERSION__';
 const PRECACHE = __PRECACHE__;
 
+// Local development only: the network wins, so an edit shows on reload
+// without a version bump.
+const DEV = self.location.hostname === 'localhost';
+
+const WARM_AT_ONCE = 3;
+const WARM_TIMEOUT_MS = 60000;
+
 function cacheable(response) {
   return !!response && response.ok && response.type === 'basic';
 }
@@ -19,7 +26,10 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE))
+      // `reload` skips the browser's HTTP cache. The app is served from this
+      // cache first, so a stale file picked up here would stay until the next
+      // release.
+      .then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -71,12 +81,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Everything else same-origin: network-first with a cache fallback, so
-  // the app opens with no signal (navigation falls back to the cached
-  // index.html when there is no cached match for the exact request).
+  // The app itself: cache-first, from this version's own complete set. It was
+  // network-first, which only fell back when a request failed. On weak signal
+  // requests hang instead of failing, and the app never opened. A release
+  // still arrives on its own: the browser checks sw.js when the app opens,
+  // saves the new version alongside, and the next open uses it.
   event.respondWith(
-    caches.open(CACHE_NAME).then((cache) =>
-      fetch(request)
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const saved = DEV ? undefined : await cache.match(request, { ignoreSearch: true });
+      if (saved) {
+        return saved;
+      }
+      return fetch(request)
         .then((response) => {
           if (cacheable(response)) {
             cache.put(request, response.clone());
@@ -93,27 +109,47 @@ self.addEventListener('fetch', (event) => {
             }
             return undefined;
           })
-        )
-    )
+        );
+    })
   );
 });
+
+// Saves one figure, unless it already is. Never throws: a download the signal
+// drops is picked up the next time the page asks.
+async function warmOne(cache, url) {
+  if (await cache.match(url)) {
+    return;
+  }
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), WARM_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: abort.signal });
+    if (cacheable(response)) {
+      await cache.put(url, response);
+    }
+  } catch {
+    // Next time.
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 self.addEventListener('message', (event) => {
   const data = event.data;
   if (!data || data.type !== 'warm' || !Array.isArray(data.urls)) {
     return;
   }
+  // A few at a time, in the order given, so a weak connection finishes some
+  // figures instead of starting all of them.
+  const queue = [...data.urls];
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.all(
-        data.urls.map((url) =>
-          cache.match(url).then((existing) => {
-            if (existing) {
-              return undefined;
-            }
-            return cache.add(url).catch(() => {});
-          })
-        )
+        Array.from({ length: WARM_AT_ONCE }, async () => {
+          while (queue.length > 0) {
+            await warmOne(cache, queue.shift());
+          }
+        })
       )
     )
   );

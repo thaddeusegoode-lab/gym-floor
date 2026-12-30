@@ -14,6 +14,7 @@ import { nextArmState, disarmState } from './confirm.js';
 import { renderTabs, bindTabs } from './tabs.js';
 import { acquire, release } from './wakelock.js';
 import { warmUrls } from '../warm.js';
+import { watchFigures } from './figure-retry.js';
 
 // ---------------------------------------------------------------------------
 // Screen registry. `nav.go` of any other name falls back to `home`
@@ -242,6 +243,7 @@ function boot() {
     })
     .catch(() => {});
 
+  watchFigures(document);
   const nav = createNav(store, root);
   // An open session always wins: Henry reopening the app mid-workout wants
   // the card he was on. Otherwise, starting weights comes first -- a fresh
@@ -266,11 +268,13 @@ function boot() {
   // here covers every screen (store.set re-renders), which is also why
   // lift.js no longer keeps its own.
   // ---------------------------------------------------------------------
+  let warmFigures = () => {}; // set below, where a service worker exists
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') {
       return;
     }
     store.set((s) => reconcileLive(ensureWeek(s, new Date()), Date.now()));
+    warmFigures();
   });
 
   // ---------------------------------------------------------------------
@@ -285,12 +289,20 @@ function boot() {
   ) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
 
-    navigator.serviceWorker.ready.then((registration) => {
-      const urls = warmUrls(store.get());
-      if (registration.active) {
-        registration.active.postMessage({ type: 'warm', urls });
-      }
+    // Warming skips what is already saved, so asking again is cheap, and one
+    // ask at boot was not enough: a download the signal dropped was never
+    // retried, and an update deletes the old cache, figures included, after
+    // that one ask had gone to the outgoing worker.
+    warmFigures = () =>
+      navigator.serviceWorker.ready.then((registration) => {
+        if (registration.active) {
+          registration.active.postMessage({ type: 'warm', urls: warmUrls(store.get()) });
+        }
+      });
+    navigator.serviceWorker.addEventListener('controllerchange', warmFigures);
+    window.addEventListener('online', warmFigures);
 
+    warmFigures().then(() => {
       // Headless/manual check only: writes a marker into the DOM once the
       // service worker is ready, so a `--dump-dom` run can confirm
       // registration without a real browser. Gated to localhost plus an

@@ -37,7 +37,9 @@ export function figureImgHtml(figureId, alt, { paused = false } = {}) {
   if (paused) {
     return h`<img src="${still}" alt="${alt}">`;
   }
-  return h`<picture><source media="(prefers-reduced-motion: reduce)" srcset="${still}"><img src="./assets/fig/${figureId}.webp" alt="${alt}"></picture>`;
+  // The still sits behind the animation, so a slow download shows a picture
+  // rather than an empty well.
+  return h`<picture><source media="(prefers-reduced-motion: reduce)" srcset="${still}"><img src="./assets/fig/${figureId}.webp" alt="${alt}" style="background-image:url(${still})"></picture>`;
 }
 
 /**

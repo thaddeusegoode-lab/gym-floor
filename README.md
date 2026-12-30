@@ -84,6 +84,10 @@ Henry performs these three checks on his iPhone to verify the deployment:
 2. Run the full test suite: `npm test`
 3. Commit the version bump: `git commit -am "bump: version"`
 4. Deploy: `apps/workout/scripts/deploy.sh`
+5. On the phone, open the app twice: the first open downloads the release in
+   the background, the second runs it. The app always starts from its saved
+   copy, so that weak signal cannot stop it opening. (On `localhost` the
+   network wins, so local edits show on reload.)
 
 ## Storage
 
