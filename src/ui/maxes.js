@@ -6,10 +6,11 @@ import { h, raw, on } from './dom.js';
 import { LIFTS, PAIRINGS } from '../program.js';
 import { orderedWeek } from '../week.js';
 import { resolveMax, setMax, nudgeMax } from '../maxes.js';
-import { PCT, roundStep, workingWeight, epley } from '../percent.js';
+import { PCT, roundStep, prescribe, epley } from '../percent.js';
 import { recomputeRows } from '../session.js';
 import { renderSheet, bindSheet } from './sheet.js';
 import { figureImgHtml } from './figure.js';
+import { loadText } from './text.js';
 import { reseedSetupForSave } from '../setup.js';
 import { renderTwoTap, isArmed, bindTwoTap } from './confirm.js';
 import { resetMaxes } from '../reset.js';
@@ -54,12 +55,14 @@ function prescriptionFor(state, slug) {
 function previewLine(state, slug, candidate) {
   const { sets, reps } = prescriptionFor(state, slug);
   const { step, min } = LIFTS[slug];
-  const w = workingWeight({ max: candidate, reps, step, adjust: 0, min });
-  const pct = Math.round(PCT[reps] * 100);
+  const today = prescribe({ max: candidate, reps, step, adjust: 0, min });
+  const load = loadText(LIFTS[slug], today);
+  // Under the equipment minimum the load is a suggestion, not the percent.
+  const pct = today.weight === null ? '' : ` (${Math.round(PCT[reps] * 100)}%)`;
   // `×` already means weight × reps on the set rows one tap away, so the
   // sheet spells its own multiplication out rather than reusing the glyph
   // for sets × reps.
-  return `Today: ${sets} sets of ${reps} at ${w} lb (${pct}%)`;
+  return `Today: ${sets} sets of ${reps} ${load}${pct}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -450,8 +453,8 @@ export function bindMaxes(root, store, nav) {
     const dir = Number(el.dataset.val);
     store.set((s) => {
       const slug = currentSlug(s);
-      const { step, min } = LIFTS[slug];
-      const next = Math.max(min, s.ui.maxes.value + dir * step);
+      const { step } = LIFTS[slug];
+      const next = Math.max(step, s.ui.maxes.value + dir * step);
       return setUiMaxes(s, { value: next });
     });
   });
@@ -465,8 +468,8 @@ export function bindMaxes(root, store, nav) {
     const dir = Number(el.dataset.weight);
     store.set((s) => {
       const slug = currentSlug(s);
-      const { step, min } = LIFTS[slug];
-      const next = Math.max(min, s.ui.maxes.weight + dir * step);
+      const { step } = LIFTS[slug];
+      const next = Math.max(step, s.ui.maxes.weight + dir * step);
       return setUiMaxes(s, { weight: next });
     });
   });

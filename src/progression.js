@@ -1,4 +1,9 @@
 import { LIFTS, PAIRINGS } from './program.js';
+import { PICK_STEP } from './percent.js';
+
+// A set whose target was under the equipment minimum (see session.js's
+// `picksWeight`; repeated here because session.js imports this module).
+const hasAim = (row) => typeof row.aim === 'number';
 
 /**
  * Evaluate a lift's performance in one session.
@@ -18,6 +23,11 @@ import { LIFTS, PAIRINGS } from './program.js';
  * - `{ deltaSteps: 0, streak: 1 }` on the first session with two or more short
  * - `{ deltaSteps: -1, streak: 0 }` on a second consecutive 2+-short session
  * - `{ deltaSteps: 0, streak }` when nothing was expected or logged
+ * - with any row that had no prescribed weight (its target was under the
+ *   equipment minimum, so it carries an `aim`): `deltaSteps: 1`
+ *   only when every expected set hit its reps at the suggestion or more,
+ *   else 0. A blank or lighter pick is no evidence either way, so it never
+ *   earns and never drops.
  *
  * @param {Array} rows - the lift's logged sets (or live rows)
  * @param {number} [streak=0] - consecutive 2+-short sessions so far
@@ -32,6 +42,21 @@ export function evaluateLift(rows, streak = 0, expectedSets = undefined) {
 
   if (logged.length === 0 && expected === 0) {
     return { deltaSteps: 0, streak };
+  }
+
+  if (logged.some(hasAim)) {
+    const allHit =
+      logged.length >= expected &&
+      logged.every((row) => {
+        const goal = row.prescribedWeight ?? row.aim;
+        return (
+          row.checked !== false &&
+          row.reps >= row.prescribedReps &&
+          typeof row.weight === 'number' &&
+          row.weight >= goal
+        );
+      });
+    return { deltaSteps: allHit ? 1 : 0, streak: 0 };
   }
 
   // Sets the program asked for that never got logged.
@@ -95,6 +120,7 @@ function expectedSetsFor(session, card, exerciseId) {
  * each of its exercises is evaluated from the session's `sets` (stored
  * cards are slim and carry no rows) against the set count the program
  * prescribed, then `adjusts[slug]` moves by `deltaSteps x LIFTS[slug].step`
+ * (5 lb steps for sets worked under the equipment minimum)
  * and `streaks[slug]` is updated.
  *
  * Core and cardio cards are ignored. Skipped cards leave adjusts and
@@ -132,7 +158,10 @@ export function applyProgression(state, session) {
 
       const lift = LIFTS[exerciseId];
       if (lift && result.deltaSteps !== 0) {
-        newAdjusts[exerciseId] = (newAdjusts[exerciseId] || 0) + result.deltaSteps * lift.step;
+        // Under the equipment minimum the weights move by 5 lb, whatever the
+        // stack's own step: a 10 lb step would go from 5 lb straight to 20.
+        const step = rows.some(hasAim) ? PICK_STEP : lift.step;
+        newAdjusts[exerciseId] = (newAdjusts[exerciseId] || 0) + result.deltaSteps * step;
       }
       newStreaks[exerciseId] = result.streak;
     }

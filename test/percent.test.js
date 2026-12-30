@@ -31,8 +31,13 @@ describe('percent', () => {
     assert.equal(workingWeight({ max: 45, reps: 12, step: 10, min: 10 }), 30);
   });
 
-  it('workingWeight({max:20, reps:15, step:10, min:10, adjust:-20}) === 10 (clamp)', () => {
-    assert.equal(workingWeight({ max: 20, reps: 15, step: 10, min: 10, adjust: -20 }), 10);
+  it('workingWeight({max:20, reps:15, step:10, min:10, adjust:-20}) === null (never raised to min)', () => {
+    assert.equal(workingWeight({ max: 20, reps: 15, step: 10, min: 10, adjust: -20 }), null);
+  });
+
+  it('workingWeight: a whole earned step moves a tie by exactly one step', () => {
+    const base = { max: 175, reps: 10, step: 5 }; // 122.49999999999999
+    assert.equal(workingWeight({ ...base, adjust: 10 }), workingWeight(base) + 10);
   });
 
   it('epley(185, 5, 5) === 215', () => {

@@ -1,5 +1,5 @@
 import { PAIRINGS, LIFTS, CORE_POOL, CARDIO, PROGRAM_VERSION } from './program.js';
-import { workingWeight } from './percent.js';
+import { prescribe, PICK_STEP } from './percent.js';
 import { resolveMax } from './maxes.js';
 import { ensureWeek, weekKey } from './week.js';
 import { applyProgression } from './progression.js';
@@ -11,7 +11,7 @@ const RECONCILE_MS = 6 * 60 * 60 * 1000;
 // Row / card builders
 // ---------------------------------------------------------------------------
 
-function makeRow({ exerciseId, setIndex, label, prescribedWeight, prescribedReps, unit }) {
+function makeRow({ exerciseId, setIndex, label, prescribedWeight, aim, prescribedReps, unit }) {
   const row = {
     exerciseId,
     setIndex,
@@ -27,19 +27,40 @@ function makeRow({ exerciseId, setIndex, label, prescribedWeight, prescribedReps
   if (unit) {
     row.unit = unit;
   }
+  if (aim !== undefined) {
+    row.aim = aim;
+  }
   return row;
 }
 
+// The weight fields of a lift row. When the target is lighter than the
+// equipment loads to, `prescribedWeight` is null and the row carries an
+// `aim` (the suggested weight) instead -- only such rows have that key (see `picksWeight`).
 function liftWeight(state, exerciseId, reps) {
   const lift = LIFTS[exerciseId];
   const { max } = resolveMax(state, exerciseId);
-  return workingWeight({
+  const { weight, suggested } = prescribe({
     max,
     reps,
     step: lift.step,
     adjust: state.adjusts[exerciseId] || 0,
     min: lift.min,
   });
+  return weight === null
+    ? { prescribedWeight: null, aim: suggested }
+    : { prescribedWeight: weight };
+}
+
+/**
+ * Whether the lifter picks this row's weight himself, because its target is
+ * below the lightest the equipment loads to. Core rows have no weight either
+ * but are not this: they never carry an `aim`.
+ *
+ * @param {object} row
+ * @returns {boolean}
+ */
+export function picksWeight(row) {
+  return typeof row.aim === 'number';
 }
 
 function buildLiftCard(state, liftSpec) {
@@ -52,7 +73,7 @@ function buildLiftCard(state, liftSpec) {
         exerciseId,
         setIndex: i,
         label: String(i + 1),
-        prescribedWeight: weight,
+        ...weight,
         prescribedReps: reps,
       })
     );
@@ -71,7 +92,7 @@ function buildSupersetCard(state, liftA, liftB) {
         exerciseId: liftA.exerciseId,
         setIndex: i,
         label: `${i + 1}A`,
-        prescribedWeight: weightA,
+        ...weightA,
         prescribedReps: liftA.reps,
       })
     );
@@ -80,7 +101,7 @@ function buildSupersetCard(state, liftA, liftB) {
         exerciseId: liftB.exerciseId,
         setIndex: i,
         label: `${i + 1}B`,
-        prescribedWeight: weightB,
+        ...weightB,
         prescribedReps: liftB.reps,
       })
     );
@@ -301,7 +322,11 @@ export function uncheckRow(state, cardIndex, rowIndex) {
 /**
  * Nudges a row's weight or reps by one unit (weight by the lift's step,
  * reps by one). Allowed on checked rows. Nudging weight on a row whose
- * weight is null (core/cardio rows have none) is a no-op.
+ * weight is null (core/cardio rows have none) is a no-op, unless the row
+ * is one the lifter picks a weight for (`picksWeight`): there the first tap
+ * fills in the suggestion, and later ones move by 5 lb down to 5, since he
+ * is not on the equipment that sets the lift's own step and min. The pick
+ * carries to the later unchecked sets that still held the same value.
  *
  * @param {object} state
  * @param {number} cardIndex
@@ -312,6 +337,25 @@ export function uncheckRow(state, cardIndex, rowIndex) {
 export function nudgeRow(state, cardIndex, rowIndex, field, delta) {
   const card = activeLive(state).cards[cardIndex];
   const row = card.rows[rowIndex];
+
+  if (field === 'weight' && picksWeight(row)) {
+    const next = Math.max(
+      PICK_STEP,
+      row.weight === null ? row.aim : row.weight + PICK_STEP * delta
+    );
+    return updateLiveCard(state, cardIndex, (c) => ({
+      ...c,
+      rows: c.rows.map((r, ri) => {
+        const follows =
+          ri > rowIndex &&
+          !r.checked &&
+          picksWeight(r) &&
+          r.exerciseId === row.exerciseId &&
+          r.weight === row.weight;
+        return ri === rowIndex || follows ? { ...r, weight: next } : r;
+      }),
+    }));
+  }
 
   if (field === 'weight') {
     if (row.weight === null) {
@@ -470,6 +514,7 @@ function flattenSets(live, endedAt) {
           weight: row.weight,
           reps: row.reps,
           at: row.checkedAt,
+          ...(picksWeight(row) ? { aim: row.aim } : {}),
         });
       }
     }
@@ -678,9 +723,6 @@ export function recomputeRows(state, slug) {
   if (!live) {
     return state;
   }
-  const lift = LIFTS[slug];
-  const { max } = resolveMax(state, slug);
-  const adjust = state.adjusts[slug] || 0;
 
   const cards = live.cards.map((card) => {
     if (card.type !== 'lift' && card.type !== 'superset') {
@@ -693,14 +735,9 @@ export function recomputeRows(state, slug) {
       if (row.exerciseId !== slug || row.checked) {
         return row;
       }
-      const weight = workingWeight({
-        max,
-        reps: row.prescribedReps,
-        step: lift.step,
-        adjust,
-        min: lift.min,
-      });
-      return { ...row, prescribedWeight: weight, weight };
+      const { aim: _old, ...rest } = row;
+      const weight = liftWeight(state, slug, row.prescribedReps);
+      return { ...rest, ...weight, weight: weight.prescribedWeight };
     });
     return { ...card, rows };
   });

@@ -26,8 +26,9 @@ export const PROGRAM_VERSION = 1;
 // LA Fitness, by equipment type -- a percentage of a small estimated max
 // would otherwise prescribe a weight that does not exist (the spec's
 // anti-goal: "A prescribed weight the gym's equipment cannot actually
-// load"). Every `min` is at least the lift's `step`, so a nudge can never
-// land below it either.
+// load"). A target below `min` is never raised to it: nothing is prescribed
+// and the card says what to use instead (percent.js's `prescribe`). Every
+// `min` is at least the lift's `step`.
 //
 //   barbell               45  olympic bar, empty
 //   smith machine         15  counterbalanced carriage, empty

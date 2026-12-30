@@ -8,6 +8,7 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
 `scripts/deploy.sh`). 293 tests. Awaiting Henry's three phone checks.
 
 ## Done
+- 2026-12-30 1.4.2: no weight is rounded up to the equipment minimum any more (a 150 lb beginner was told to skull crush the 45 lb bar off a 25 lb max); a target under the minimum shows a suggested weight and what to use instead, the lifter picks the weight, and the sets log as usual; not deployed
 - 2026-12-30 1.4.1: weak-signal fixes (app opens from its saved copy instead of waiting on a hung request; a figure that fails shows its still and retries; figures re-saved after an update, on reconnect and on return); not deployed
 - 2026-11-29 1.3.0: Starting weights screen (body weight, bench, squat; Beginner/Intermediate/Advanced presets; everything else derived), first-run routing, estimated label on lift cards, Fine-tune one by one kept as the long path; deployed
 - 2026-11-29 1.2.1: usability audit P0/P1 fixes (sticky primary always on screen, sheet animates once, stepper in view, Partial tag on Home, cardio single primary, rows tappable, started state in the exercise strip, set-numbered button labels, Skipped in History, tall-media cap); deployed
@@ -42,8 +43,11 @@ repo thaddeusegoode-lab/gym-floor, deployed from Build Hub main via
 
 - Progression: percent of max, earned offset, one step per full success,
   drop after two consecutive 2+-miss sessions
-- Every lift declares a `min` (lightest the equipment loads to); no
-  prescribed weight or nudge can land below it
+- Every lift declares a `min` (lightest the equipment loads to). A target below
+  it is never raised to it: nothing is prescribed, the card gives guidance, and
+  the lifter picks a weight in 5 lb steps. Those sets earn a 5 lb step when all
+  are done at the suggested weight or more, and never drop
+- A max can be set below `min` (down to one step)
 - Week resets: Monday 00:00 local, re-checked on every visibilitychange
 - A stale session (6h untouched) closes at its last-touched time and never
   marks a slot in a week it did not belong to

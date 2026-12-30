@@ -871,7 +871,7 @@ test('summaryFromSession: tallies sets and pounds moved from `sets`, not from ca
 // Per-lift minimum loadable weight (finding 8).
 // ---------------------------------------------------------------------------
 
-test('buildCards: with default maxes no lift row prescribes below that lift min', () => {
+test('buildCards: with default maxes a lift row prescribes at least the lift min, or nothing', () => {
   const state = defaultState();
   for (const pairing of PAIRINGS) {
     const cards = buildCards(state, pairing.id);
@@ -880,7 +880,7 @@ test('buildCards: with default maxes no lift row prescribes below that lift min'
       for (const row of card.rows) {
         const min = LIFTS[row.exerciseId].min;
         assert.ok(
-          row.prescribedWeight >= min,
+          row.prescribedWeight === null || row.prescribedWeight >= min,
           `${pairing.id}/${row.exerciseId}: ${row.prescribedWeight} < min ${min}`
         );
       }
@@ -888,18 +888,21 @@ test('buildCards: with default maxes no lift row prescribes below that lift min'
   }
 });
 
-test('buildCards: the skull crusher row is at least an empty bar (45 lb)', () => {
-  // chest-triceps' superset B half is barbell-skull-crusher at 12 reps,
-  // which came out at 35 lb off the estimated max before `min` existed.
+test('buildCards: a skull crusher target under the empty bar prescribes no weight', () => {
+  // chest-triceps' superset B half is barbell-skull-crusher at 12 reps: 65%
+  // of an estimated 50 is 32.5 lb, which a 45 lb bar cannot be loaded to.
   const cards = buildCards(defaultState(), 'chest-triceps');
   const row = cards[3].rows.find((r) => r.exerciseId === 'barbell-skull-crusher');
 
   assert.ok(row, 'expected a skull crusher row in the superset');
-  assert.ok(row.prescribedWeight >= 45, `got ${row.prescribedWeight}`);
+  assert.equal(row.prescribedWeight, null);
+  assert.equal(row.aim, 30);
 });
 
 test('nudgeRow: weight floors at the lift min, not at one step', () => {
-  let state = startSession(defaultState(), 3, NOW);
+  // A 100 lb max prescribes 65 on the bar (see below-minimum.test.js for
+  // rows the bar is too heavy for).
+  let state = startSession(setMax(defaultState(), 'barbell-skull-crusher', 100), 3, NOW);
   // Walk the skull crusher row down hard; it must stop at 45, not 5.
   const rowIndex = activeLive(state).cards[3].rows.findIndex(
     (r) => r.exerciseId === 'barbell-skull-crusher'
@@ -911,13 +914,15 @@ test('nudgeRow: weight floors at the lift min, not at one step', () => {
   assert.equal(activeLive(state).cards[3].rows[rowIndex].weight, LIFTS['barbell-skull-crusher'].min);
 });
 
-test('recomputeRows: a tiny max still prescribes the lift min', () => {
+test('recomputeRows: a tiny max prescribes nothing rather than the lift min', () => {
   let state = startSession(defaultState(), 3, NOW);
   state = setMax(state, 'barbell-bench-press', 50);
   state = recomputeRows(state, 'barbell-bench-press');
 
   for (const row of activeLive(state).cards[0].rows) {
-    assert.equal(row.prescribedWeight, LIFTS['barbell-bench-press'].min);
+    assert.equal(row.prescribedWeight, null);
+    assert.equal(row.weight, null);
+    assert.equal(row.aim, 40);
   }
 });
 

@@ -7,7 +7,7 @@
 
 import { LIFTS, PAIRINGS } from './program.js';
 import { orderedWeek } from './week.js';
-import { roundStep, workingWeight } from './percent.js';
+import { roundStep, prescribe } from './percent.js';
 import { setMax } from './maxes.js';
 
 const BENCH = 'barbell-bench-press';
@@ -182,13 +182,14 @@ export function setupAction(state, field, delta) {
  * The preview the setup screen shows for a candidate bench/squat: each
  * anchor's today-prescribed set, and how many other lifts in the program
  * will still be estimated off these two once applied (every `LIFTS` entry
- * except the two anchors and anything already set by Henry).
+ * except the two anchors and anything already set by Henry). A set whose
+ * target is under the bar has `weight: null` and a `suggested` weight.
  *
  * @param {object} state
  * @param {{bench: number, squat: number}} candidates
  * @returns {{
- *   benchSet: {sets: number, reps: number, weight: number},
- *   squatSet: {sets: number, reps: number, weight: number},
+ *   benchSet: {sets: number, reps: number, weight: number|null, suggested: number|null},
+ *   squatSet: {sets: number, reps: number, weight: number|null, suggested: number|null},
  *   derivedCount: number
  * }}
  */
@@ -201,12 +202,12 @@ export function previewFor(state, { bench, squat }) {
   const benchSet = {
     sets: benchP.sets,
     reps: benchP.reps,
-    weight: workingWeight({ max: bench, reps: benchP.reps, step: benchLift.step, adjust: 0, min: benchLift.min }),
+    ...prescribe({ max: bench, reps: benchP.reps, step: benchLift.step, adjust: 0, min: benchLift.min }),
   };
   const squatSet = {
     sets: squatP.sets,
     reps: squatP.reps,
-    weight: workingWeight({ max: squat, reps: squatP.reps, step: squatLift.step, adjust: 0, min: squatLift.min }),
+    ...prescribe({ max: squat, reps: squatP.reps, step: squatLift.step, adjust: 0, min: squatLift.min }),
   };
 
   const derivedCount = Object.keys(LIFTS).filter((slug) => {

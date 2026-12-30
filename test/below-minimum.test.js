@@ -68,7 +68,7 @@ test('150 lb beginner: the 45 lb bar is not prescribed off a 25 lb skull crusher
     for (const row of rows) {
       assert.equal(row.prescribedWeight, null, pairingId);
       assert.equal(row.weight, null, pairingId);
-      assert.equal(row.suggestedWeight, 15, pairingId);
+      assert.equal(row.aim, 15, pairingId);
     }
   }
 });
@@ -96,12 +96,12 @@ test('every preset, body weight and lift: prescribed only when the target reache
           const where = `${bodyWeight} ${level} ${pairing.id}/${row.exerciseId} target ${target}`;
           if (target < lift.min) {
             assert.equal(row.prescribedWeight, null, where);
-            assert.ok(row.suggestedWeight <= target, where);
+            assert.ok(row.aim <= target, where);
           } else {
             assert.ok(row.prescribedWeight >= lift.min, where);
             // Only ordinary nearest-step rounding is left.
             assert.ok(row.prescribedWeight <= target + lift.step / 2, where);
-            assert.ok(!('suggestedWeight' in row), where);
+            assert.ok(!('aim' in row), where);
           }
         }
       }
@@ -148,7 +148,7 @@ test('nudgeRow: the first tap fills in the suggestion, then it moves by 5 below 
 test('nudgeRow: a suggestion under 5 lb starts at 5', () => {
   let state = setMax(beginnerSession(), SKULL, 5);
   state = recomputeRows(state, SKULL);
-  assert.equal(supersetRow(state, 1).suggestedWeight, 0);
+  assert.equal(supersetRow(state, 1).aim, 0);
   state = nudgeRow(state, SUPERSET, 1, 'weight', 1);
   assert.equal(supersetRow(state, 1).weight, 5);
 });
@@ -183,7 +183,7 @@ test('logging: a picked weight lands in the session, last time, and pounds moved
 
   const done = finishSession(state, NOW + 1000);
   const sets = done.sessions[0].sets;
-  assert.deepEqual(sets.map((s) => [s.weight, s.reps, s.prescribedWeight, s.suggestedWeight]),
+  assert.deepEqual(sets.map((s) => [s.weight, s.reps, s.prescribedWeight, s.aim]),
     [[15, 12, null, 15], [15, 12, null, 15], [15, 12, null, 15]]);
   assert.deepEqual(lastSets(done, SKULL)[0], { weight: 15, reps: 12 });
   // Survives a save/load round trip.
@@ -216,18 +216,18 @@ test('restartExercise: clears a picked weight back to unpicked', () => {
   state = nudgeRow(state, SUPERSET, 1, 'weight', 1);
   state = restartExercise(state, NOW);
   assert.equal(supersetRow(state, 1).weight, null);
-  assert.equal(supersetRow(state, 1).suggestedWeight, 15);
+  assert.equal(supersetRow(state, 1).aim, 15);
 });
 
 test('recomputeRows: moves between guidance and a prescribed weight as the max changes', () => {
   let state = recomputeRows(setMax(beginnerSession(), SKULL, 100), SKULL);
   assert.equal(supersetRow(state, 1).prescribedWeight, 65);
-  assert.ok(!('suggestedWeight' in supersetRow(state, 1)));
+  assert.ok(!('aim' in supersetRow(state, 1)));
 
   state = recomputeRows(setMax(state, SKULL, 30), SKULL);
   assert.equal(supersetRow(state, 1).prescribedWeight, null);
   assert.equal(supersetRow(state, 1).weight, null);
-  assert.equal(supersetRow(state, 1).suggestedWeight, 15);
+  assert.equal(supersetRow(state, 1).aim, 15);
 });
 
 // ---------------------------------------------------------------------------
@@ -256,6 +256,20 @@ test('progression: blank, lighter, short or missing sets neither earn nor drop',
   assert.equal(finishSkull({ weight: 10 }), 0);
   assert.equal(finishSkull({ weight: 15, reps: 8 }), 0);
   assert.equal(finishSkull({ weight: 15, sets: 1 }), 0);
+});
+
+test('progression: a cable lift worked under its lightest plate steps up to that plate, not past it', () => {
+  const CABLE = 'cable-lateral-raise'; // 10 lb steps, target 6.5
+  let state = startSession(presetState(150, 'beginner'), 6, NOW);
+  const rows = () => activeLive(state).cards[SUPERSET].rows;
+  assert.equal(rows()[1].exerciseId, CABLE);
+  assert.equal(rows()[1].aim, 5);
+  state = nudgeRow(state, SUPERSET, 1, 'weight', 1);
+  for (const i of [1, 3, 5]) state = checkRow(state, SUPERSET, i, NOW + i);
+  state = completeSession(state, NOW + 1000);
+
+  state = startSession(state, 6, NOW + 2000);
+  assert.equal(rows()[1].prescribedWeight, 10);
 });
 
 // ---------------------------------------------------------------------------
